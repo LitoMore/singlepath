@@ -1,0 +1,8 @@
+{
+	"size": 16,
+	"padding": 1,
+	"precision": 3,
+	"maxPrecision": 5,
+	"requireTitle": false,
+	"encodeUnicode": false
+}

@@ -1,0 +1,54 @@
+# Contributing to Singlepath
+
+Use Node.js 22.18 or later. Run commands from the repository root. The CLI and the `web` workspace share one npm lockfile.
+
+## Run the browser app
+
+Install the development dependencies and start Vite.
+
+```sh
+npm ci
+npm run dev -w web
+```
+
+Open the URL Vite prints. This installation also includes the CLI, tests and lint tools.
+
+The React app runs conversion in a worker using PathKit and resvg WebAssembly. It shares the CLI's geometry and validation code. The two Skia builds can serialize curves differently, so compare rendered icons when checking changes across runtimes.
+
+## Run the CLI
+
+If you only need the CLI or the agent skill, install the runtime dependencies with the following command. Skip this step if you already ran `npm ci` for development.
+
+```sh
+npm ci --workspaces=false --omit=dev --ignore-scripts
+```
+
+Node runs the TypeScript sources directly. Check the installation with `node scripts/singlepath.ts --help`, then try the [CLI examples](references/cli.md).
+
+To install the [agent skill](SKILL.md), place the project in a directory named `singlepath` under your agent's skills directory. Keep the scripts, profiles, references and dependencies together.
+
+## Check changes
+
+Use the full `npm ci` installation for development.
+
+```sh
+npm run check
+```
+
+This runs XO, strict TypeScript checks for the CLI and web app, and the test suite. Use `npm run lint -- --fix` to apply automatic fixes.
+
+For geometry changes, compare the source and result at the intended icon size. The [monochrome guide](references/monochrome.md) describes what to look for in each treatment.
+
+## Build locally
+
+| Command | Result |
+| --- | --- |
+| `npm run build` | Compile the CLI, Node.js API and TypeScript declarations into `dist/`. This also runs before npm packs the project. |
+| `npm run build -w web` | Build the static site in `web/dist/`. |
+| `npm run preview -w web` | Serve the built site locally. |
+
+## Deploy to GitHub Pages
+
+In the repository's **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
+
+The [Pages workflow](.github/workflows/pages.yml) builds the web workspace on each push to the default branch and publishes only `web/dist/`. To redeploy the same revision, open **Actions → Deploy to GitHub Pages → Run workflow** and select the default branch.

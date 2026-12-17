@@ -1,0 +1,1319 @@
+import {createRoot} from 'react-dom/client';
+import {
+	useState,
+	useEffect,
+	useRef,
+	useMemo,
+	type CSSProperties,
+	type ReactNode,
+} from 'react';
+import {
+	ArrowUpRight,
+	BookOpen,
+	Check,
+	ChevronDown,
+	ChevronRight,
+	ClipboardPaste,
+	CodeXml,
+	Copy,
+	Download,
+	FileCode2,
+	Link2,
+	Globe,
+	Grid2X2,
+	LoaderCircle,
+	Maximize2,
+	Moon,
+	RotateCcw,
+	SlidersHorizontal,
+	Sun,
+	Upload,
+	X,
+	CircleAlert,
+	ShieldCheck,
+	CheckCircle2,
+} from 'lucide-react';
+import {cleanHeader} from '../../scripts/definitions.ts';
+import {strategies} from '../../scripts/types.ts';
+import {examples} from './examples.ts';
+import {useConversion} from './use-conversion.ts';
+import type {
+	GapMode,
+	Profile,
+	RequestData,
+	Strategy,
+} from './types.ts';
+import './style.css';
+
+type DialogKind =
+	'import' | 'paste' | 'url' | 'guide' | 'zoom' | 'checks' | 'code';
+type Background = 'dots' | 'white' | 'dark' | 'grid';
+const labels = {
+	original: 'Original',
+	union: 'Union',
+	cutout: 'Cutout',
+	gap: 'Gap',
+};
+const hints = {
+	original: 'Source artwork',
+	union: 'Merge all shapes',
+	cutout: 'Remove selected paints',
+	gap: 'Separate colors',
+};
+const placements = {
+	layered: {
+		name: 'Layered',
+		hint: 'Keep the upper edge and trim the layer below.',
+	},
+	centered: {
+		name: 'Centered',
+		hint: 'Trim both sides of each boundary equally.',
+	},
+} as const;
+const profiles = {
+	generic: 'Generic',
+	'simple-icons': 'Simple Icons',
+	compact: 'Compact',
+};
+const first = Object.keys(examples)[0];
+const size = (text: string) => {
+	const n = new TextEncoder().encode(text).length;
+	return n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB';
+};
+
+const svgUrl = (svg: string) =>
+	'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+const cleanName = (name: string) => name.replace(/\.svg$/iu, '');
+const errorText = (cause: unknown) =>
+	cause instanceof Error ? cause.message : String(cause);
+function Icon({
+	svg,
+	width,
+	alt = '',
+}: {
+	svg: string;
+	width?: number;
+	alt?: string;
+}) {
+	return (
+		<img
+			draggable={false}
+			width={width}
+			height={width}
+			className='art'
+			alt={alt}
+			src={svgUrl(svg)}
+		/>
+	);
+}
+
+function GitHub() {
+	return (
+		<svg
+			width='18'
+			height='18'
+			fill='currentColor'
+			viewBox='0 0 24 24'
+			aria-hidden
+		>
+			<path d='M12 .5a12 12 0 0 0-3.8 23.39c.6.11.82-.26.82-.58v-2.24c-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.74.08-.73.08-.73 1.2.08 1.84 1.23 1.84 1.23 1.07 1.83 2.81 1.3 3.49.99.11-.77.42-1.3.76-1.6-2.67-.31-5.47-1.33-5.47-5.94 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.11-3.17 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.02 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.65.24 2.87.12 3.17a4.62 4.62 0 0 1 1.23 3.22c0 4.62-2.81 5.63-5.49 5.93.43.37.82 1.11.82 2.24v3.3c0 .32.22.7.83.58A12 12 0 0 0 12 .5Z' />
+		</svg>
+	);
+}
+
+function Modal({
+	title,
+	onClose,
+	children,
+	wide = false,
+}: {
+	title: string;
+	onClose: () => void;
+	children: ReactNode;
+	wide?: boolean;
+}) {
+	const ref = useRef<HTMLDialogElement>(null);
+	useEffect(() => {
+		const d = ref.current!;
+		d.showModal();
+		return () => {
+			d.close();
+		};
+	}, []);
+	return (
+		<dialog
+			aria-label={title}
+			ref={ref}
+			className={wide ? 'wide' : ''}
+			onCancel={onClose}
+			onClick={event => {
+				if (event.target === ref.current) {
+					onClose();
+				}
+			}}
+		>
+			<div className='dialogBody'>
+				<div className='row'>
+					<h2>{title}</h2>
+					<button className='plain square' aria-label='Close' onClick={onClose}>
+						<X />
+					</button>
+				</div>
+				{children}
+			</div>
+		</dialog>
+	);
+}
+
+function tokenClass(token: string) {
+	if (token.startsWith('<') || token.endsWith('>')) {
+		return 'tag';
+	}
+
+	if (token.endsWith('=')) {
+		return 'attr';
+	}
+
+	return token.startsWith('"') ? 'value' : '';
+}
+
+function Syntax({text}: {text: string}) {
+	return (
+		<code>
+			{text
+				.split(/(<\/?[\w-]+|(?<![\w\-:])[\w\-:]+=|"[^"]*"|\/?>)/u)
+				.map((s, i) => (
+					<span
+						key={i}
+						className={tokenClass(s)}
+					>
+						{s}
+					</span>
+				))}
+		</code>
+	);
+}
+
+function App() {
+	const parameters = useMemo(() => new URLSearchParams(location.search), []);
+	const startStrategy =
+		strategies.find(s => s === parameters.get('strategy')) ?? 'gap';
+	const [file, setFile] = useState({
+		name: first,
+		xml: examples[first],
+		title: '',
+		url: '',
+	});
+	const [profile, setProfile] = useState<Profile>('generic');
+	const [title, setTitle] = useState('');
+	const [precision, setPrecision] = useState(0);
+	const [cutout, setCutout] = useState<string[]>();
+	const [gap, setGap] = useState(
+		Math.min(3, Math.max(0.1, Number(parameters.get('gap')) || 0.5)),
+	);
+	const [gapMode, setGapMode] = useState<GapMode>(
+		parameters.get('gapMode') === 'centered'
+		|| (!parameters.has('gapMode') && parameters.has('url'))
+			? 'centered'
+			: 'layered',
+	);
+	const [strategy, choose] = useState<Strategy>(startStrategy);
+	const [bg, setBg] = useState<Background>('dots');
+	const [dark, setDark] = useState(
+		() => localStorage.getItem('theme') === 'dark',
+	);
+	const [codeType, setCodeType] = useState<'SVG' | 'Path data'>('SVG');
+	const [modal, open] = useState<DialogKind | undefined>(
+		parameters.has('url') ? 'url' : undefined,
+	);
+	const [entry, setEntry] = useState(parameters.get('url') ?? '');
+	const [importError, setImportError] = useState('');
+	const [fetching, setFetching] = useState(false);
+	const [drag, setDrag] = useState(false);
+	const [notice, notify] = useState('');
+	const picker = useRef<HTMLInputElement>(null);
+
+	const request = useRef<AbortController>(null);
+	const settings = useMemo<RequestData>(
+		() => ({
+			xml: file.xml,
+			title,
+			cutout,
+			precision,
+			gap,
+			gapMode,
+			profile,
+		}),
+		[file, title, cutout, precision, gap, gapMode, profile],
+	);
+	useEffect(() => {
+		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+		localStorage.setItem('theme', dark ? 'dark' : 'light');
+	}, [dark]);
+	useEffect(() => {
+		if (!notice) {
+			return;
+		}
+
+		const timer = setTimeout(() => {
+			notify('');
+		}, 2200);
+		return () => {
+			clearTimeout(timer);
+		};
+	}, [notice]);
+	const {result, error, loading, clear} = useConversion(settings);
+	const selectedPaints =
+		cutout?.filter(paint => result?.colors.includes(paint) ?? false)
+		?? result?.cutout
+		?? [];
+	function selectPaints(paints: string[]) {
+		setCutout(paints);
+		choose('cutout');
+	}
+
+	const isTitleMissing = profile === 'simple-icons' && !title.trim();
+	const active = isTitleMissing ? undefined : result?.variants[strategy];
+	const code = (codeType === 'SVG' ? active?.svg : active?.path) ?? '';
+	const dimensions = profile === 'compact' ? 16 : 24;
+	const close = () => {
+		request.current?.abort();
+		open(undefined);
+		setImportError('');
+		setFetching(false);
+	};
+
+	function showInput(kind: DialogKind) {
+		setEntry('');
+		setImportError('');
+		open(kind);
+	}
+
+	function reset() {
+		setGap(0.5);
+		setGapMode('layered');
+		setPrecision(0);
+		setProfile('generic');
+		setCutout(undefined);
+		setTitle(file.title);
+		choose(result?.colors.length === 1 ? 'union' : 'gap');
+	}
+
+	function load(xml: string, name: string, url = '') {
+		if (new TextEncoder().encode(xml).length > 2_000_000) {
+			throw new Error('Choose an SVG smaller than 2 MB.');
+		}
+
+		if (!/<svg[\s>]/iu.test(xml)) {
+			throw new Error('Enter a complete SVG including the root element.');
+		}
+
+		xml = cleanHeader(xml);
+		if (/<!doctype|<\?xml-stylesheet/iu.test(xml)) {
+			throw new Error(
+				'Remove the document type and stylesheet instructions first.',
+			);
+		}
+
+		const doc = new DOMParser().parseFromString(xml, 'application/xml');
+		if (
+			doc.documentElement.localName !== 'svg'
+			|| doc.querySelector('parsererror')
+		) {
+			throw new Error('Invalid SVG markup. Check for missing tags or quotes.');
+		}
+
+		const label = doc.querySelector('title')?.textContent?.trim() ?? '';
+		if (url && parameters.get('url') === entry) {
+			const target = parameters.get('profile');
+			if (target && Object.hasOwn(profiles, target)) {
+				setProfile(target as Profile);
+			}
+
+			const digits = Number(parameters.get('precision'));
+			if (Number.isSafeInteger(digits) && digits >= 0 && digits <= 5) {
+				setPrecision(digits);
+			}
+
+			setTitle(parameters.get('title') ?? label);
+		} else {
+			setTitle(label);
+		}
+
+		setFile({
+			name,
+			xml,
+			title: label,
+			url,
+		});
+		clear();
+		const sharedColors =
+			url && parameters.get('url') === entry ? parameters.getAll('color') : [];
+		setCutout(
+			sharedColors.length > 0
+				? [...new Set(sharedColors.filter(Boolean))]
+				: undefined,
+		);
+		choose(
+			modal === 'url' && parameters.get('url') === entry
+				? startStrategy
+				: 'gap',
+		);
+		setCodeType('SVG');
+		close();
+	}
+
+	function problem(cause: unknown) {
+		setImportError(errorText(cause));
+		if (!modal) {
+			open('import');
+		}
+	}
+
+	async function read(input: File) {
+		try {
+			if (input.size > 2_000_000) {
+				throw new Error('Choose an SVG smaller than 2 MB.');
+			}
+
+			load(await input.text(), input.name);
+		} catch (error_) {
+			problem(error_);
+		}
+	}
+
+	async function submit() {
+		try {
+			if (modal === 'paste') {
+				load(entry.trim(), 'pasted.svg');
+				return;
+			}
+
+			const url = new URL(entry.trim());
+			if (!['http:', 'https:'].includes(url.protocol)) {
+				throw new Error('Use a public HTTP or HTTPS URL.');
+			}
+
+			const controller = new AbortController();
+			request.current = controller;
+			setFetching(true);
+			const response = await fetch(url, {
+				credentials: 'omit',
+				referrerPolicy: 'no-referrer',
+				signal: controller.signal,
+			});
+			if (!response.ok) {
+				throw new Error('Could not load SVG (HTTP ' + response.status + ').');
+			}
+
+			if (Number(response.headers.get('content-length')) > 2_000_000) {
+				throw new Error('Choose an SVG smaller than 2 MB.');
+			}
+
+			const xml = await response.text();
+			if (!controller.signal.aborted) {
+				const name = url.pathname.endsWith('/') ? 'link.svg' : url.pathname.slice(url.pathname.lastIndexOf('/') + 1);
+				load(xml, name, url.href);
+			}
+		} catch (error_) {
+			if (error_ instanceof Error && error_.name === 'AbortError') {
+				return;
+			}
+
+			problem(
+				error_ instanceof TypeError
+					? 'Could not read this URL. Check the address or paste the SVG if the host blocks cross-origin requests.'
+					: error_,
+			);
+		} finally {
+			setFetching(false);
+		}
+	}
+
+	useEffect(() => {
+		function paste(event: ClipboardEvent) {
+			if (
+				modal !== undefined
+				|| event.target instanceof HTMLInputElement
+				|| event.target instanceof HTMLTextAreaElement
+			) {
+				return;
+			}
+
+			const text = event.clipboardData?.getData('text/plain') ?? '';
+			if (!/<svg[\s>]/u.test(text)) {
+				return;
+			}
+
+			event.preventDefault();
+			try {
+				load(text, 'pasted.svg');
+			} catch (error_) {
+				problem(error_);
+			}
+		}
+
+		globalThis.addEventListener('paste', paste);
+		return () => {
+			globalThis.removeEventListener('paste', paste);
+		};
+	}, [modal]);
+	async function share() {
+		const url = new URL(location.pathname, location.origin);
+		url.search = new URLSearchParams({
+			url: file.url,
+			strategy,
+			gap: String(gap),
+			gapMode,
+			precision: String(precision),
+			profile,
+			title,
+		}).toString();
+		if (cutout?.length === 0) {
+			url.searchParams.append('color', '');
+		}
+
+		for (const paint of selectedPaints) {
+			url.searchParams.append('color', paint);
+		}
+
+		try {
+			await navigator.clipboard.writeText(url.href);
+			notify('Link copied');
+		} catch {
+			// eslint-disable-next-line no-alert -- Offer manual copying when clipboard access is denied.
+			globalThis.prompt('Copy link', url.href);
+		}
+	}
+
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(code);
+			notify(codeType + ' copied');
+		} catch {
+			open('code');
+			notify('Select the code to copy it manually.');
+		}
+	}
+
+	useEffect(() => {
+		if (
+			result?.colors.length === 1
+			|| (strategy !== 'cutout'
+				&& result?.variants.union
+				&& !result.variants.cutout
+				&& !result.variants.gap)
+		) {
+			choose('union');
+		}
+	}, [result, strategy]);
+	const panels = (isLarge = false) => (
+		<div className={'panels ' + bg + (isLarge ? ' large' : '')}>
+			{(['original', ...strategies] as const).map(key => {
+				const isOriginal = key === 'original';
+				const svg = isOriginal ? result?.original : result?.variants[key]?.svg;
+				const isSelected = key === strategy;
+				const issue = isOriginal
+					? Object.values(result?.issues ?? {})[0]
+					: result?.issues[key];
+				const body = (
+					<>
+						<div className='panelTitle'>
+							<span>{labels[key]}</span>
+							{isOriginal
+								? (
+									<span className='paintDots'>
+										{result?.colors.slice(0, 5).map(c => (
+											<i
+												key={c}
+												style={{background: result.gradients[c]?.swatch ?? c}}
+											/>
+										))}
+									</span>
+								)
+								: (
+									<span className='radio'>
+										{isSelected && <Check size={12} strokeWidth={3.6} />}
+									</span>
+								)}
+						</div>
+						<div className='stage'>
+							{svg
+								? (
+									<Icon svg={svg} alt={labels[key]} />
+								)
+								: (loading
+									? (
+										<LoaderCircle className='spin' />
+									)
+									: (
+										<span className='muted'>
+											{issue ?? (isOriginal ? 'No preview' : 'Requires two colors')}
+										</span>
+									))}
+						</div>
+						<span className='caption'>
+							{key === 'gap' && svg
+								? placements[gapMode].name + ' · ' + gap.toFixed(1) + ' px'
+								: hints[key]}
+						</span>
+					</>
+				);
+				return isOriginal
+					? (
+						<div className='panel original' key={key}>
+							{body}
+						</div>
+					)
+					: (
+						<button
+							type='button'
+							disabled={!svg && !issue}
+							key={key}
+							className={'panel ' + (isSelected ? 'selected' : '')}
+							aria-pressed={isSelected}
+							onClick={() => {
+								choose(key);
+							}}
+						>
+							{body}
+						</button>
+					);
+			})}
+		</div>
+	);
+	const controls = (
+		<div className='group viewTools'>
+			{(['dots', 'white', 'grid', 'dark'] as const).map(v => (
+				<button
+					key={v}
+					title={v === 'grid' ? 'Transparency grid' : v + ' background'}
+					aria-label={v + ' background'}
+					aria-pressed={bg === v}
+					onClick={() => {
+						setBg(v);
+					}}
+					className={'swatch ' + v}
+				>
+					{v === 'dots' && <Grid2X2 size={14} />}
+				</button>
+			))}
+			<i className='sep' />
+			<button
+				className='plain square'
+				title='Enlarge previews'
+				aria-label='Enlarge previews'
+				onClick={() => {
+					open('zoom');
+				}}
+			>
+				<Maximize2 />
+			</button>
+		</div>
+	);
+	const codeBlock = (
+		<pre tabIndex={0}>
+			<Syntax text={code} />
+		</pre>
+	);
+	return (
+		<div
+			className='app'
+			onDragOver={event => {
+				event.preventDefault();
+				setDrag(true);
+			}}
+			onDragLeave={event => {
+				if (!event.relatedTarget) {
+					setDrag(false);
+				}
+			}}
+			onDrop={event => {
+				event.preventDefault();
+				setDrag(false);
+				const dropped = event.dataTransfer.files.item(0);
+				if (dropped) {
+					void read(dropped);
+				}
+			}}
+		>
+			<header>
+				<nav className='wrap row'>
+					<div className='brand'>
+						<img
+							width='30'
+							src={import.meta.env.BASE_URL + 'mark.svg'}
+							alt=''
+						/>
+						Singlepath
+					</div>
+					<div className='group'>
+						<button
+							className='plain'
+							onClick={() => {
+								open('guide');
+							}}
+						>
+							<BookOpen />
+							Guide
+						</button>
+						<a
+							aria-label='GitHub'
+							className='plain github'
+							href='https://github.com/LitoMore/singlepath'
+							target='_blank'
+							rel='noreferrer'
+						>
+							<GitHub />
+							GitHub
+							<ArrowUpRight size={14} />
+						</a>
+						<i className='sep' />
+						<button
+							className='plain square'
+							title='Toggle theme'
+							aria-label='Toggle theme'
+							onClick={() => {
+								setDark(!dark);
+							}}
+						>
+							{dark ? <Sun /> : <Moon />}
+						</button>
+					</div>
+				</nav>
+			</header>
+			<main className='wrap'>
+				<div className='row head'>
+					<div>
+						<h1>SVG converter</h1>
+						<p>Turn an SVG into a single-path icon.</p>
+					</div>
+					<div className='group actions'>
+						<button
+							className='btn'
+							onClick={() => {
+								showInput('paste');
+							}}
+						>
+							<ClipboardPaste />
+							Paste SVG
+						</button>
+						<button
+							className='btn primary'
+							onClick={() => {
+								showInput('import');
+							}}
+						>
+							<Upload />
+							Import SVG
+						</button>
+					</div>
+				</div>
+				<section aria-label='Compare strategies'>
+					<div className='row filebar'>
+						<div className='group file'>
+							<FileCode2 size={18} />
+							<button
+								title='Change source'
+								className='plain filename'
+								onClick={() => {
+									showInput('import');
+								}}
+							>
+								<strong>{file.name}</strong>
+								<ChevronDown size={15} />
+							</button>
+							<i className='sep' />
+							<span>{size(file.xml)}</span>
+							{result && (
+								<>
+									<b>·</b>
+									<span>
+										{result.count} {result.count === 1 ? 'shape' : 'shapes'}
+									</span>
+									<b>·</b>
+									<span>
+										{result.colors.length}{' '}
+										{result.colors.length === 1 ? 'paint' : 'paints'}
+									</span>
+								</>
+							)}
+							{file.url && (
+								<button
+									className='square plain'
+									title='Copy link with source URL and settings'
+									aria-label='Copy link with source URL and settings'
+									onClick={() => {
+										void share();
+									}}
+									disabled={loading}
+								>
+									<Link2 size={15} />
+								</button>
+							)}
+							{loading && <LoaderCircle className='spin' />}
+						</div>
+						{controls}
+					</div>
+					{error
+						? (
+							<div className='errorBox'>
+								<CircleAlert />
+								<strong>Couldn’t convert this SVG</strong>
+								<p>{error}</p>
+								<div className='group'>
+									<button
+										className='btn'
+										onClick={() => {
+											setEntry(file.xml);
+											open('paste');
+										}}
+									>
+										Edit SVG
+									</button>
+									<button
+										className='btn'
+										onClick={() => {
+											showInput('import');
+										}}
+									>
+										Change file
+									</button>
+								</div>
+							</div>
+						)
+						: (
+							panels()
+						)}
+				</section>
+				<div className='workspace'>
+					<section className='box settings'>
+						<div className='row boxHead'>
+							<h2>
+								<SlidersHorizontal />
+								Settings
+							</h2>
+							<button className='plain reset' onClick={reset}>
+								<RotateCcw size={14} />
+								Reset
+							</button>
+						</div>
+						<div className='fields'>
+							<label className='field'>
+								Profile
+								<span className='select'>
+									<select
+										value={profile}
+										onChange={event => {
+											setProfile(event.target.value as Profile);
+										}}
+									>
+										{Object.entries(profiles).map(([k, v]) => (
+											<option value={k} key={k}>
+												{v} · {k === 'compact' ? 16 : 24} ×{' '}
+												{k === 'compact' ? 16 : 24}
+											</option>
+										))}
+									</select>
+									<ChevronDown />
+								</span>
+							</label>
+							{(profile === 'simple-icons' || file.title || title) && (
+								<label className='field'>
+									Title
+									<input
+										type='text'
+										placeholder='Icon name'
+										value={title}
+										onChange={event => {
+											setTitle(event.target.value);
+										}}
+									/>
+								</label>
+							)}
+							<label className='field'>
+								Precision
+								<span className='select'>
+									<select
+										value={precision}
+										onChange={event => {
+											setPrecision(Number(event.target.value));
+										}}
+									>
+										<option value={0}>Auto · 3–5 decimals</option>
+										{[1, 2, 3, 4, 5].map(n => (
+											<option key={n} value={n}>
+												{n} decimal{n === 1 ? '' : 's'}
+											</option>
+										))}
+									</select>
+									<ChevronDown />
+								</span>
+							</label>
+							<div className='field cutout'>
+								<div className='modeRow'>
+									<span id='cutout-label'>Cutout paint</span>
+									{result && result.colors.length > 1 && (
+										<div className='group'>
+											<button
+												type='button'
+												className='plain invert'
+												aria-label='Auto select cutout paints'
+												title='Suggest cutouts by outline and color'
+												aria-pressed={cutout === undefined}
+												onClick={() => {
+													setCutout(undefined);
+													choose('cutout');
+												}}
+											>
+												Auto
+											</button>
+											<button
+												type='button'
+												className='plain invert'
+												aria-label='Invert cutout selection'
+												onClick={() => {
+													selectPaints(
+														result.colors.filter(
+															c => !selectedPaints.includes(c),
+														),
+													);
+												}}
+											>
+												Invert
+											</button>
+										</div>
+									)}
+								</div>
+								<div
+									className='colors'
+									role='group'
+									aria-labelledby='cutout-label'
+								>
+									{result?.colors.map(c => (
+										<button
+											key={c}
+											title={'Cut out ' + c}
+											aria-label={'Cut out ' + c}
+											aria-pressed={selectedPaints.includes(c)}
+											className='paint'
+											style={{background: result.gradients[c]?.swatch ?? c}}
+											disabled={result.colors.length < 2}
+											onClick={() => {
+												if (result.colors.length === 2) {
+													selectPaints([c]);
+												} else {
+													selectPaints(
+														selectedPaints.includes(c)
+															? selectedPaints.filter(p => p !== c)
+															: [...selectedPaints, c],
+													);
+												}
+											}}
+										>
+											{selectedPaints.includes(c) && (
+												<Check size={14} strokeWidth={3.5} aria-hidden='true' />
+											)}
+										</button>
+									))}
+									<span aria-live='polite'>
+										{!result || result.colors.length < 2
+											? '—'
+											: (selectedPaints.length === 1
+												? (result?.gradients[selectedPaints[0]]?.label
+													?? selectedPaints[0])
+												: selectedPaints.length + ' selected')}
+									</span>
+								</div>
+							</div>
+							<div className='field placement'>
+								<div className='modeRow'>
+									<span>Gap mode</span>
+									<div className='modes' role='group' aria-label='Gap mode'>
+										{(['layered', 'centered'] as const).map(mode => (
+											<button
+												type='button'
+												key={mode}
+												aria-pressed={gapMode === mode}
+												disabled={result?.colors.length === 1}
+												onClick={() => {
+													setGapMode(mode);
+													choose('gap');
+												}}
+												title={placements[mode].hint}
+											>
+												{placements[mode].name}
+											</button>
+										))}
+									</div>
+								</div>
+								<small>{placements[gapMode].hint}</small>
+							</div>
+							<label className='field gapWidth'>
+								Gap width
+								<span className='range'>
+									<input
+										type='range'
+										min='.1'
+										max='3'
+										step='.1'
+										value={gap}
+										style={
+											{
+												'--progress': (((gap - 0.1) / 2.9) * 100) + '%',
+											} as CSSProperties
+										}
+										onChange={event => {
+											setGap(Number(event.target.value));
+											choose('gap');
+										}}
+										disabled={result?.colors.length === 1}
+									/>
+									<output>{gap.toFixed(1)} px</output>
+								</span>
+							</label>
+						</div>
+					</section>
+					<section className='box output'>
+						<div className='row boxHead'>
+							<h2>
+								<CodeXml />
+								Output
+							</h2>
+							{active && !loading && (
+								<button
+									className={'status' + (active.warning ? ' warn' : '')}
+									onClick={() => {
+										open('checks');
+									}}
+								>
+									<CheckCircle2 size={15} />
+									{active.warning ? 'Review bounds' : 'Valid SVG'}
+									<ChevronRight size={13} />
+								</button>
+							)}
+						</div>
+						{active
+							? (
+								<>
+									<div className='sizes'>
+										{[16, 24, 32, 64].map(n => (
+											<div key={n}>
+												<div>
+													<Icon width={n} svg={active.svg} />
+												</div>
+												{n}px
+											</div>
+										))}
+									</div>
+									<div className='codeBox'>
+										<div className='row'>
+											<div className='tabs'>
+												{(['SVG', 'Path data'] as const).map(t => (
+													<button
+														key={t}
+														className='plain'
+														aria-pressed={t === codeType}
+														onClick={() => {
+															setCodeType(t);
+														}}
+													>
+														{t}
+													</button>
+												))}
+											</div>
+											<div className='group'>
+												<small>{size(code)}</small>
+												<button
+													className='plain square'
+													title='Expand code'
+													aria-label='Expand code'
+													onClick={() => {
+														open('code');
+													}}
+												>
+													<Maximize2 size={15} />
+												</button>
+											</div>
+										</div>
+										{codeBlock}
+									</div>
+									<div className='row export'>
+										<span>
+											1 path <b>·</b> {dimensions} × {dimensions}
+										</span>
+										<div className='group'>
+											<button
+												className='btn'
+												disabled={loading}
+												onClick={() => {
+													void copy();
+												}}
+											>
+												<Copy />
+												{codeType === 'SVG' ? 'Copy SVG' : 'Copy path'}
+											</button>
+											<a
+												className='btn primary'
+												aria-disabled={loading}
+												download={cleanName(file.name) + '-' + strategy + '.svg'}
+												href={loading ? undefined : svgUrl(active.svg)}
+											>
+												<Download />
+												Download
+											</a>
+										</div>
+									</div>
+								</>
+							)
+							: (
+								<div className='empty'>
+									{isTitleMissing
+										? 'Enter a title to export a Simple Icons SVG.'
+										: (loading
+											? 'Converting…'
+											: (result?.issues[strategy]
+												?? result?.issues.union
+												?? 'Choose a valid SVG to preview the output.'))}
+								</div>
+							)}
+					</section>
+				</div>
+				<footer className='row'>
+					<span>
+						<ShieldCheck size={15} />
+						Processed locally in your browser
+					</span>
+					<span>
+						Singlepath by{' '}
+						<a
+							href='https://github.com/LitoMore'
+							target='_blank'
+							rel='noreferrer'
+						>
+							LitoMore
+						</a>
+					</span>
+				</footer>
+			</main>
+			<input
+				ref={picker}
+				type='file'
+				accept='.svg,image/svg+xml'
+				hidden
+				onChange={event => {
+					const f = event.target.files?.[0];
+					if (f) {
+						void read(f);
+					}
+
+					event.target.value = '';
+				}}
+			/>
+			{drag && (
+				<div className='dropOverlay'>
+					<Upload />
+					Drop your SVG here
+				</div>
+			)}
+			{notice && (
+				<div className='toast' role='status'>
+					{notice}
+				</div>
+			)}
+			{modal && (
+				<Modal
+					title={
+						{
+							import: 'Import SVG',
+							paste: 'Paste SVG',
+							url: 'Import from URL',
+							guide: 'Quick guide',
+							zoom: 'Compare strategies',
+							checks: 'Validation details',
+							code: codeType,
+						}[modal]
+					}
+					wide={modal === 'zoom' || modal === 'code'}
+					onClose={close}
+				>
+					{['import', 'paste', 'url'].includes(modal) && (
+						<>
+							<div className='tabs inputTabs'>
+								{(['import', 'paste', 'url'] as const).map((m, i) => (
+									<button
+										key={m}
+										aria-pressed={m === modal}
+										className='plain'
+										onClick={() => {
+											showInput(m);
+										}}
+										disabled={fetching}
+									>
+										{[<Upload />, <CodeXml />, <Globe />][i]}
+										{['File', 'Code', 'URL'][i]}
+									</button>
+								))}
+							</div>
+							{modal === 'import'
+								? (
+									<>
+										<button
+											className='dropzone'
+											onClick={() => picker.current?.click()}
+										>
+											<Upload size={26} />
+											<strong>Drop an SVG or browse files</strong>
+											<small>SVG up to 2 MB</small>
+										</button>
+										<h3>Try an example</h3>
+										<div className='examples'>
+											{Object.entries(examples).map(([name, xml]) => (
+												<button
+													key={name}
+													onClick={() => {
+														load(xml, name);
+													}}
+												>
+													<Icon svg={xml} width={34} />
+													{cleanName(name)}
+												</button>
+											))}
+										</div>
+									</>
+								)
+								: (
+									<form
+										onSubmit={event => {
+											event.preventDefault();
+											void submit();
+										}}
+									>
+										{modal === 'paste'
+											? (
+												<textarea
+													spellCheck={false}
+													aria-label='SVG markup'
+													autoFocus
+													required
+													value={entry}
+													onChange={event => {
+														setEntry(event.target.value);
+													}}
+													placeholder='<svg …>…</svg>'
+												/>
+											)
+											: (
+												<input
+													aria-label='SVG URL'
+													type='url'
+													required
+													autoFocus
+													placeholder='https://example.com/icon.svg'
+													value={entry}
+													onChange={event => {
+														setEntry(event.target.value);
+													}}
+												/>
+											)}
+										<button className='btn primary' disabled={fetching}>
+											{fetching ? 'Loading…' : 'Import SVG'}
+										</button>
+									</form>
+								)}
+							{importError && (
+								<p className='error' role='alert'>
+									{importError}
+								</p>
+							)}
+						</>
+					)}
+					{modal === 'zoom' && panels(true)}
+					{modal === 'code' && (
+						<>
+							{codeBlock}
+							<button
+								className='btn primary'
+								onClick={() => {
+									void copy();
+								}}
+							>
+								<Copy />
+								Copy {codeType}
+							</button>
+						</>
+					)}
+					{modal === 'checks' && active && (
+						<div className='prose'>
+							<p>
+								Checked against the {profiles[profile]} profile. Review small
+								details before exporting.
+							</p>
+							{active.warning && <p>{active.warning}</p>}
+							{[
+								'One filled path',
+								dimensions + ' × ' + dimensions + ' viewBox, centered',
+								active.precision + ' decimal places maximum',
+								'Visible fill at 512 px',
+							].map(x => (
+								<div key={x}>
+									<Check /> {x}
+								</div>
+							))}
+							<p>
+								Alpha difference from source{' '}
+								<strong>{(active.difference * 100).toFixed(3)}%</strong>
+							</p>
+							<p>
+								Conversion error{' '}
+								<strong>{(active.optimization * 100).toFixed(3)}%</strong>{' '}
+								(limit 0.5%)
+							</p>
+						</div>
+					)}
+					{modal === 'guide' && (
+						<div className='prose'>
+							<p>
+								Drag in an SVG, paste its markup, or load a public SVG URL. Use
+								static paths and shapes with solid colors or opaque gradients.
+								Each linear or radial gradient counts as one paint in Cutout and
+								Gap. Local references, clipping paths and common export
+								attributes are handled automatically. Expand text, masks and
+								complex styles first.
+							</p>
+							<h3>Choose a treatment</h3>
+							<p>
+								<strong>Union</strong> merges all filled regions. Color
+								boundaries disappear.
+							</p>
+							<p>
+								<strong>Cutout</strong> removes the visible parts of all
+								selected paints at once. Auto starts with enclosed paints and
+								looks for matching shades along the edge of a contrasting
+								background. Click swatches to toggle them or use Invert to swap
+								the paints you keep and remove. Leave at least one paint
+								visible.
+							</p>
+							<p>
+								<strong>Gap</strong> separates colors with transparent space.
+								Use Layered for stacked shapes. The last paint in SVG drawing
+								order keeps its edge and cuts the full gap into the layer below.
+								Centered takes half the width from each side. Check thin details
+								at the smallest preview size.
+							</p>
+							<h3>Export</h3>
+							<p>
+								Pick a profile and precision. Simple Icons requires a title.
+								Review the result, then copy the code or download the SVG.
+								Validation covers the file format and geometry. The destination
+								library may have extra checks.
+							</p>
+						</div>
+					)}
+				</Modal>
+			)}
+		</div>
+	);
+}
+
+createRoot(document.querySelector('#root')!).render(<App />);

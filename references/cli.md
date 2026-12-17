@@ -1,0 +1,62 @@
+# Singlepath CLI
+
+These examples use the [source checkout](../CONTRIBUTING.md#run-the-cli). If you installed the packaged CLI, replace `node scripts/singlepath.ts` with `singlepath` and use your own SVG paths. Choose new filenames and output directories for each run. Singlepath refuses to overwrite existing output.
+
+## Convert and check an icon
+
+```sh
+node scripts/singlepath.ts inspect fixtures/ring.svg
+node scripts/singlepath.ts convert fixtures/ring.svg -o ring.svg --preview review.png
+node scripts/singlepath.ts validate ring.svg
+```
+
+Read `review.png` from left to right. It shows the fitted source, the converted icon and the difference. Red marks lost coverage and blue marks added coverage. In this example, the square frame and center dot should stay separate.
+
+## Compare multicolor drafts
+
+If `inspect` reports multiple paints, generate drafts before converting.
+
+```sh
+node scripts/singlepath.ts candidates fixtures/inset.svg -o designs
+```
+
+Open `designs/comparison.png` to compare the source and available drafts at two sizes. The foreground touches the top edge. Union hides it, Cutout leaves a notch and Gap keeps the foreground separate.
+
+Each draft has an SVG and a difference PNG. Check `designs/report.json` for the selected paints, gap settings and any `skipped` strategies. Export your choice with one of these commands.
+
+```sh
+node scripts/singlepath.ts convert fixtures/inset.svg --strategy union -o solid.svg
+node scripts/singlepath.ts convert fixtures/inset.svg --strategy cutout --color '#eeaa00' -o notch.svg
+node scripts/singlepath.ts convert fixtures/inset.svg --strategy gap --gap 0.5 -o separated.svg
+```
+
+For stacked shapes, try `--gap-mode layered` with either `convert` or `candidates`. The CLI defaults to `centered` with a width of 0.5 output units. To cut out multiple paints, repeat `--color` with the exact values from `inspect`, including gradient references such as `'url(#highlight)'`. See [Choosing a monochrome treatment](monochrome.md) for examples.
+
+## Choose a profile
+
+| Profile | Canvas | Padding | Title |
+| --- | --- | --- | --- |
+| `generic` (default) | 24 × 24 | 0 | Optional |
+| `compact` | 16 × 16 | 1 | Optional |
+| [`simple-icons`](simple-icons.md) | 24 × 24 | 0 | Required |
+
+Use the same profile for conversion and validation.
+
+```sh
+node scripts/singlepath.ts convert mark.svg --profile simple-icons --title "Example" -o example.svg
+node scripts/singlepath.ts validate example.svg --profile simple-icons
+```
+
+For your own library, copy [generic.json](../profiles/generic.json), adjust the [profile fields](specification.md#library-profiles) and pass `--profile ./library.json` to both commands.
+
+## Read the report
+
+`alphaDifference` measures the change from the fitted source. `optimizationDifference` measures the error after the chosen design is applied. A solid silhouette can score zero while losing an interior symbol. Always review the preview at the target size.
+
+Without `-o`, `convert` writes SVG to stdout and the JSON report to stderr. Run `node scripts/singlepath.ts --help` for all options.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | The command succeeded. |
+| `1` | Input was invalid, a file operation failed or a check failed. |
+| `2` | The artwork needs review. Read the reason or the `skipped` entries in the report. |

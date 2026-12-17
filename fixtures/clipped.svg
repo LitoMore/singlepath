@@ -1,0 +1,11 @@
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24">
+  <defs>
+    <circle id="disc" cx="12" cy="12" r="11"/>
+    <clipPath id="crop"><use xlink:href="#disc"/></clipPath>
+    <path id="band" d="M-4 2H28V8H-4Z"/>
+  </defs>
+  <g clip-path="url(#crop)" transform="rotate(-30 12 12)">
+    <rect x="-4" y="-4" width="32" height="32" fill="#3057eb"/>
+    <use href="#band" y="7" fill="#38cddc"/>
+  </g>
+</svg>

@@ -1,0 +1,13 @@
+import layers from '../../fixtures/layers.svg?raw';
+import clipped from '../../fixtures/clipped.svg?raw';
+import ring from '../../fixtures/ring.svg?raw';
+import inset from '../../fixtures/inset.svg?raw';
+import two from '../../fixtures/two-colors.svg?raw';
+
+export const examples: Record<string, string> = {
+	'layers.svg': layers,
+	'clipped.svg': clipped,
+	'shield.svg': inset,
+	'ring.svg': ring,
+	'orbit.svg': two,
+};

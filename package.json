@@ -1,0 +1,58 @@
+{
+	"name": "singlepath",
+	"version": "0.0.0",
+	"description": "Convert, compare and check monochrome single-path SVG icons.",
+	"license": "MIT",
+	"repository": "github:LitoMore/singlepath",
+	"author": "LitoMore",
+	"type": "module",
+	"exports": {
+		"types": "./dist/index.d.ts",
+		"default": "./dist/index.js"
+	},
+	"bin": {
+		"singlepath": "./dist/singlepath.js"
+	},
+	"sideEffects": false,
+	"engines": {
+		"node": ">=22.18"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.build.json",
+		"check": "npm run lint && npm run typecheck && npm test",
+		"lint": "xo",
+		"prepack": "npm run build",
+		"singlepath": "node scripts/singlepath.ts",
+		"test": "node --test \"test/*.test.ts\"",
+		"typecheck": "tsc --noEmit && tsc -p web --noEmit"
+	},
+	"files": [
+		"dist",
+		"profiles"
+	],
+	"workspaces": [
+		"web"
+	],
+	"keywords": [
+		"svg",
+		"icons",
+		"agent-skill",
+		"single-path"
+	],
+	"dependencies": {
+		"@napi-rs/canvas": "1.2.1",
+		"@resvg/resvg-js": "2.6.2",
+		"@types/pngjs": "6.0.5",
+		"pngjs": "7.0.0",
+		"saxes": "6.0.0",
+		"svg-path-bbox": "2.1.0",
+		"svgo": "4.0.1",
+		"svgpath": "2.6.0"
+	},
+	"devDependencies": {
+		"@sindresorhus/tsconfig": "9.0.0",
+		"@types/node": "24.19.5",
+		"typescript": "6.0.3",
+		"xo": "5.0.1"
+	}
+}

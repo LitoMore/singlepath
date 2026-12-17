@@ -1,0 +1,440 @@
+import test from 'node:test';
+import process from 'node:process';
+import {spawnSync} from 'node:child_process';
+import {
+	mkdtempSync,
+	readFileSync,
+	writeFileSync,
+	rmSync,
+	existsSync,
+} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {PNG} from 'pngjs';
+import type {candidates} from '../scripts/candidates.ts';
+import {convert} from '../scripts/convert.ts';
+import {loadProfile, validate} from '../scripts/profile.ts';
+import {pixels} from '../scripts/compare.ts';
+import {Review} from '../scripts/input.ts';
+
+const p = loadProfile();
+const fixture = readFileSync('fixtures/inset.svg', 'utf8');
+const svg = (body: string) => '<svg viewBox="0 0 24 24">' + body + '</svg>';
+const base = '<rect width="24" height="24" fill="blue"/>';
+const alpha = (out: string, x: number, y: number) =>
+	pixels(out, 240)[(((Math.floor(y * 10) * 240) + Math.floor(x * 10)) * 4) + 3];
+const cli = (...args: string[]) =>
+	spawnSync(process.execPath, ['scripts/singlepath.ts', ...args], {
+		encoding: 'utf8',
+	});
+const temporary = (t: test.TestContext) => {
+	const dir = mkdtempSync(join(tmpdir(), 'singlepath-options-'));
+	t.after(() => {
+		rmSync(dir, {recursive: true, force: true});
+	});
+	return dir;
+};
+
+await test('three distinct designs for a foreground sharing an outer edge', (t: test.TestContext) => {
+	const union = convert(fixture, p, {strategy: 'union'});
+	const cutout = convert(fixture, p, {strategy: 'cutout', color: '#EA0'});
+	const gap = convert(fixture, p, {strategy: 'gap'});
+	t.assert.strictEqual(
+		union.output,
+		convert(fixture, p, {monochrome: true}).output,
+	);
+	t.assert.strictEqual(gap.report.gap, 0.5);
+	for (const item of [union, cutout, gap]) {
+		validate(item.output, p);
+		t.assert.ok(item.report.optimizationDifference <= 0.005);
+		t.assert.strictEqual(alpha(item.output, 1, 1), 255);
+	}
+
+	t.assert.strictEqual(alpha(union.output, 6, 2), 255);
+	t.assert.strictEqual(alpha(cutout.output, 12, 2), 0);
+	t.assert.strictEqual(alpha(gap.output, 12, 2), 255);
+	t.assert.strictEqual(alpha(gap.output, 6, 2), 0);
+	t.assert.ok(cutout.report.alphaDifference > 0.1);
+	t.assert.ok(gap.report.alphaDifference > 0.005);
+});
+
+await test('cutout honors layer order, transformed strokes and later repainting', (t: test.TestContext) => {
+	const xml = svg(
+		base
+		+ '<g transform="translate(4 0)"><path d="M0 12H16" stroke="white" stroke-width="4"/></g><rect x="10" y="10" width="4" height="4" fill="blue"/>',
+	);
+	const {output} = convert(xml, p, {strategy: 'cutout', color: '#fff'});
+	t.assert.strictEqual(alpha(output, 6, 12), 0);
+	t.assert.strictEqual(alpha(output, 12, 12), 255);
+	t.assert.strictEqual(alpha(output, 2, 12), 255);
+	t.assert.strictEqual(alpha(output, 6, 9), 255);
+});
+
+await test('cutout combines a gradient with a solid and preserves later overpainting', (t: test.TestContext) => {
+	const xml = svg(
+		'<defs><linearGradient id="page"><stop stop-color="#eee"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>'
+		+ base
+		+ '<rect x="2" y="2" width="14" height="16" fill="white"/><rect x="8" y="8" width="14" height="14" fill="url(#page)"/><path d="M10 10h4v4h-4z" fill="blue"/>',
+	);
+	const {output, report} = convert(xml, p, {
+		strategy: 'cutout',
+		color: ['#fff', 'url(#page)', 'white'],
+	});
+	validate(output, p);
+	t.assert.deepStrictEqual(report.color, ['#ffffff', 'url(#page)']);
+	t.assert.strictEqual(alpha(output, 4, 4), 0);
+	t.assert.strictEqual(alpha(output, 9, 9), 0);
+	t.assert.strictEqual(alpha(output, 19, 19), 0);
+	t.assert.strictEqual(alpha(output, 12, 12), 255);
+	t.assert.strictEqual(alpha(output, 1, 1), 255);
+	t.assert.strictEqual(
+		output,
+		convert(xml, p, {strategy: 'cutout', color: ['url(#page)', 'white']})
+			.output,
+	);
+});
+
+await test('cutout rejects empty, unknown, hidden and exhaustive paint sets', (t: test.TestContext) => {
+	const xml = svg(
+		'<rect width="4" height="4" fill="red"/>'
+		+ base
+		+ '<rect width="12" height="12" fill="#fff"/>',
+	);
+	for (const color of [
+		[],
+		['#fff', 'green'],
+		['#fff', 'red'],
+		['#fff', 'blue'],
+	]) {
+		t.assert.throws(() => convert(xml, p, {strategy: 'cutout', color}), Review);
+	}
+});
+
+await test('convert and candidates accept repeated --color flags', (t: test.TestContext) => {
+	const source = 'fixtures/layers.svg';
+	const flags = ['--color', '#7439F8', '--color', '#315bff'];
+	const direct = cli('convert', source, '--strategy', 'cutout', ...flags);
+	t.assert.strictEqual(direct.status, 0, direct.stderr);
+	t.assert.deepStrictEqual(
+		(JSON.parse(direct.stderr) as ReturnType<typeof convert>['report']).color,
+		['#7439f8', '#315bff'],
+	);
+	const dir = join(temporary(t), 'review');
+	const group = cli('candidates', source, ...flags, '-o', dir);
+	t.assert.strictEqual(group.status, 0, group.stderr);
+	t.assert.strictEqual(
+		readFileSync(join(dir, 'cutout.svg'), 'utf8'),
+		direct.stdout,
+	);
+});
+
+await test('suggestion keeps a late outer stroke and selects enclosed solid and gradient paints', (t: test.TestContext) => {
+	const xml = svg(
+		'<defs><linearGradient id="g"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient><clipPath id="crop"><rect width="24" height="24"/></clipPath></defs>'
+		+ '<g clip-path="url(#crop)">'
+		+ base
+		+ '<circle fill="#111" cx="7" cy="7" r="3"/><path fill="url(#g)" d="M0 16H24V24H0Z"/><rect x="1" y="1" width="22" height="22" fill="none" stroke="blue" stroke-width="2"/></g>',
+	);
+	const proposed = convert(xml, p, {strategy: 'cutout', suggestCutout: true});
+	t.assert.deepStrictEqual(proposed.report.color, ['#111111', 'url(#g)']);
+	for (const [x, y, expected] of [
+		[1, 12, 255],
+		[7, 7, 0],
+		[12, 18, 0],
+		[12, 23, 255],
+	]) {
+		t.assert.strictEqual(alpha(proposed.output, x, y), expected);
+	}
+
+	const manual = convert(xml, p, {
+		strategy: 'cutout',
+		suggestCutout: true,
+		color: 'blue',
+	});
+	t.assert.strictEqual(manual.report.color, '#0000ff');
+	t.assert.notStrictEqual(proposed.output, manual.output);
+});
+await test('a near-white edge gradient joins an enclosed mark on a contrasting body', (t: test.TestContext) => {
+	const xml = svg(
+		'<defs><linearGradient id="page"><stop stop-color="#e8eff4"/><stop offset="1" stop-color="#edf4fb"/></linearGradient></defs>'
+		+ '<rect width="24" height="24" fill="#34a7ff"/><circle cx="16" cy="13" r="4" fill="#f3faff"/><path d="M0 19H9L12 22L15 19H24V24H0Z" fill="url(#page)"/>',
+	);
+	const options = {strategy: 'cutout', suggestCutout: true};
+	const {report, output} = convert(xml, p, options);
+	t.assert.deepStrictEqual(report.color, ['#f3faff', 'url(#page)']);
+	t.assert.strictEqual(alpha(output, 16, 14), 0);
+	t.assert.strictEqual(alpha(output, 1, 21), 0);
+	t.assert.strictEqual(alpha(output, 12, 21), 255);
+	t.assert.strictEqual(
+		convert(xml, p, {...options, color: '#f3faff'}).report.color,
+		'#f3faff',
+	);
+	t.assert.strictEqual(
+		convert(xml.replace('#e8eff4', '#112233'), p, options).report.color,
+		'#f3faff',
+	);
+});
+await test('shade matching works for dark marks and protects detached or low contrast edge paints', (t: test.TestContext) => {
+	const suggest = (
+		outer: string,
+		inner: string,
+		edge: string,
+		bodyWidth = 24,
+	) => {
+		const xml = svg(
+			'<rect width="'
+			+ bodyWidth
+			+ '" height="24" fill="'
+			+ outer
+			+ '"/><circle cx="8" cy="8" r="3" fill="'
+			+ inner
+			+ '"/><rect x="20" y="7" width="4" height="10" fill="'
+			+ edge
+			+ '"/>',
+		);
+		return convert(xml, p, {strategy: 'cutout', suggestCutout: true}).report
+			.color;
+	};
+
+	t.assert.deepStrictEqual(suggest('#ffffff', '#111111', '#171717'), [
+		'#111111',
+		'#171717',
+	]);
+	t.assert.strictEqual(suggest('#ffffff', '#111111', '#171717', 18), '#111111');
+	t.assert.strictEqual(suggest('#ffffff', '#f3faff', '#edf4fb'), '#f3faff');
+	t.assert.strictEqual(
+		suggest('#ffffff', '#111111', 'currentColor'),
+		'#111111',
+	);
+	t.assert.strictEqual(suggest('#34a7ff', '#f3faff', '#ee4400'), '#f3faff');
+});
+await test('automatic cutout keeps shared exterior paint and ignores enclosed transparent holes', (t: test.TestContext) => {
+	const xml = svg(
+		'<path fill="white" fill-rule="evenodd" d="M0 0H24V24H0Z M8 8H16V16H8Z"/>'
+		+ '<path fill="red" fill-rule="evenodd" d="M5 5H19V19H5Z M8 8H16V16H8Z"/>'
+		+ '<rect x="20" y="20" width="2" height="2" fill="white"/>',
+	);
+	const {report, output} = convert(xml, p, {
+		strategy: 'cutout',
+		suggestCutout: true,
+	});
+	t.assert.strictEqual(report.color, '#ff0000');
+	t.assert.strictEqual(alpha(output, 6, 6), 0);
+	t.assert.strictEqual(alpha(output, 23, 23), 255);
+});
+await test('outer edge fallback protects the dominant outline even when it is painted last', (t: test.TestContext) => {
+	const xml = svg(
+		'<rect width="24" height="24" fill="red"/><path fill="blue" d="M0 0H9V6H15V0H24V24H0Z"/>',
+	);
+	const {report} = convert(xml, p, {strategy: 'cutout', suggestCutout: true});
+	t.assert.strictEqual(report.color, '#ff0000');
+});
+await test('candidate suggestions follow visible edges on rotated artwork and ignore a hidden paint', (t: test.TestContext) => {
+	const dir = temporary(t);
+	const src = join(dir, 'rotated.svg');
+	writeFileSync(
+		src,
+		svg(
+			'<g transform="translate(12 12) rotate(45)"><rect width="4" height="4" fill="red"/><rect x="-8" y="-8" width="16" height="16" fill="white"/><rect x="-5" y="-5" width="10" height="10" fill="blue"/><circle r="1" fill="white"/></g>',
+		),
+	);
+	const result = cli('candidates', src, '-o', join(dir, 'out'));
+	t.assert.strictEqual(result.status, 0, result.stderr);
+	t.assert.strictEqual(
+		(
+			JSON.parse(result.stdout) as ReturnType<typeof candidates>
+		).candidates.find(c => c.strategy === 'cutout')?.color,
+		'#0000ff',
+	);
+});
+
+await test('cutout refits remaining geometry and preserves evenodd holes', (t: test.TestContext) => {
+	const xml = svg(
+		base
+		+ '<path fill="red" fill-rule="evenodd" d="M4 4H20V20H4ZM8 8H16V16H8Z"/>',
+	);
+	const {output} = convert(xml, p, {strategy: 'cutout', color: 'blue'});
+	t.assert.strictEqual(alpha(output, 1, 1), 255);
+	t.assert.strictEqual(alpha(output, 12, 12), 0);
+	t.assert.strictEqual(validate(output, p).box.w, 24);
+});
+
+await test('gap width uses target units and skips boundaries inside one color', (t: test.TestContext) => {
+	const xml = svg(
+		'<rect width="6" height="24" fill="red"/><rect x="6" width="6" height="24" fill="#f00"/><rect x="12" width="12" height="24" fill="blue"/>',
+	);
+	const {output} = convert(xml, {...p, size: 48}, {strategy: 'gap', gap: 2});
+	const data = pixels(output, 48);
+	const row = Array.from({length: 48}, (_, x) => data[(((24 * 48) + x) * 4) + 3]);
+	t.assert.deepStrictEqual(
+		row.flatMap((opacity, i) => (opacity === 0 ? [i] : [])),
+		[23, 24],
+	);
+	t.assert.strictEqual(row[12], 255);
+});
+await test('layered keeps the foreground intact and puts the entire gap on the painted side below it', (t: test.TestContext) => {
+	const left = '<rect width="12" height="24" fill="red"/>';
+	const right = '<rect x="12" width="12" height="24" fill="blue"/>';
+	function transparent(source: string, gapMode?: string) {
+		const {output} = convert(
+			svg(source),
+			{...p, size: 48},
+			{strategy: 'gap', gap: 2, gapMode},
+		);
+		const row = pixels(output, 48);
+		return Array.from({length: 48}, (_, i) => i).filter(
+			x => row[(((24 * 48) + x) * 4) + 3] === 0,
+		);
+	}
+
+	t.assert.deepStrictEqual(transparent(left + right, 'layered'), [22, 23]);
+	t.assert.deepStrictEqual(transparent(right + left, 'layered'), [24, 25]);
+	t.assert.deepStrictEqual(transparent(left + right, 'centered'), [23, 24]);
+	t.assert.deepStrictEqual(transparent(right + left, undefined), [23, 24]);
+});
+
+await test('layered preserves the lower edges of the top and middle diamonds in the web sample', (t: test.TestContext) => {
+	const layers = readFileSync('fixtures/layers.svg', 'utf8');
+	const {output} = convert(layers, p, {
+		strategy: 'gap',
+		gapMode: 'layered',
+		gap: 1,
+	});
+	const centered = convert(layers, p, {strategy: 'gap', gap: 1});
+	for (const y of [14.1, 18.5]) {
+		t.assert.strictEqual(alpha(output, 12, y - 0.2), 255);
+		t.assert.strictEqual(alpha(centered.output, 12, y - 0.2), 0);
+		t.assert.strictEqual(alpha(output, 12, y + 0.7), 0);
+		t.assert.strictEqual(alpha(output, 12, y + 1.3), 255);
+	}
+});
+
+await test('layered keeps identical colors on opposite sides of the middle layer in paint order', (t: test.TestContext) => {
+	const xml = svg(
+		base
+		+ '<rect x="4" y="4" width="16" height="16" fill="red"/><rect x="8" y="8" width="8" height="8" fill="blue"/>',
+	);
+	const {output} = convert(xml, p, {
+		strategy: 'gap',
+		gapMode: 'layered',
+		gap: 1,
+	});
+	for (const x of [3.2, 7.2, 16.8, 20.8]) {
+		t.assert.strictEqual(alpha(output, x, 12), 0);
+	}
+
+	for (const x of [2.8, 4.2, 6.8, 8.2, 15.8, 17.2, 19.8, 21.2]) {
+		t.assert.strictEqual(alpha(output, x, 12), 255);
+	}
+});
+
+await test('ambiguous and impossible choices do not silently fall back to union', (t: test.TestContext) => {
+	for (const options of [
+		{},
+		{strategy: 'cutout'},
+		{strategy: 'cutout', color: '#123'},
+		{strategy: 'gap', gap: 0},
+		{strategy: 'gap', gap: 'foo'},
+		{strategy: 'gap', gapMode: 'other'},
+		{strategy: 'union', gapMode: 'layered'},
+		{strategy: 'bad'},
+		{strategy: 'gap', monochrome: true},
+		{strategy: 'union', color: 'red'},
+	]) {
+		t.assert.throws(() => convert(fixture, p, options), Error);
+	}
+
+	t.assert.throws(
+		() =>
+			convert(svg(base + '<rect width="24" height="24" fill="red"/>'), p, {
+				strategy: 'gap',
+			}),
+		Review,
+	);
+	t.assert.throws(
+		() =>
+			convert(
+				svg(base + '<rect x="5" y="5" width=".1" height="14" fill="red"/>'),
+				p,
+				{strategy: 'gap'},
+			),
+		/smaller/u,
+	);
+});
+
+await test('CLI produces a labeled sheet, all SVGs, difference images and JSON in a new directory', (t: test.TestContext) => {
+	const dir = join(temporary(t), 'review');
+	const args = [
+		'candidates',
+		'fixtures/inset.svg',
+		'-o',
+		dir,
+		'--profile',
+		'simple-icons',
+		'--title',
+		'Shield',
+		'--gap',
+		'0.75',
+		'--gap-mode',
+		'layered',
+	];
+	const run = cli(...args);
+	t.assert.strictEqual(run.status, 0, run.stderr);
+	const report = JSON.parse(
+		readFileSync(join(dir, 'report.json'), 'utf8'),
+	) as ReturnType<typeof candidates>;
+	t.assert.deepStrictEqual(report, JSON.parse(run.stdout));
+	t.assert.strictEqual(report.reviewRequired, true);
+	t.assert.strictEqual(report.candidates[1].color, '#eeaa00');
+	t.assert.strictEqual(report.candidates[2].gap, 0.75);
+	t.assert.strictEqual(report.candidates[2].gapMode, 'layered');
+	for (const name of ['union', 'cutout', 'gap']) {
+		const output = readFileSync(join(dir, name + '.svg'), 'utf8');
+		t.assert.strictEqual(
+			validate(output, loadProfile('simple-icons')).title,
+			'Shield',
+		);
+		t.assert.strictEqual(
+			PNG.sync.read(readFileSync(join(dir, name + '.png'))).width,
+			1536,
+		);
+	}
+
+	t.assert.strictEqual(
+		PNG.sync.read(readFileSync(join(dir, 'comparison.png'))).width,
+		1280,
+	);
+	t.assert.strictEqual(cli(...args).status, 1);
+	const direct = cli(
+		'convert',
+		'fixtures/inset.svg',
+		'--strategy',
+		'cutout',
+		'--color',
+		'#345',
+	);
+	t.assert.strictEqual(direct.status, 0, direct.stderr);
+	t.assert.strictEqual(
+		(JSON.parse(direct.stderr) as ReturnType<typeof convert>['report']).color,
+		'#334455',
+	);
+	validate(direct.stdout, p);
+});
+
+await test('when no colors touch, candidates reports the skipped gap and keeps usable drafts', (t: test.TestContext) => {
+	const dir = temporary(t);
+	const src = join(dir, 'source.svg');
+	const out = join(dir, 'review');
+	writeFileSync(
+		src,
+		svg(
+			'<rect width="8" height="24" fill="blue"/><rect x="16" width="8" height="24" fill="red"/>',
+		),
+	);
+	const run = cli('candidates', src, '-o', out);
+	t.assert.strictEqual(run.status, 2, run.stderr);
+	const report = JSON.parse(run.stdout) as ReturnType<typeof candidates>;
+	t.assert.strictEqual(report.skipped[0].strategy, 'gap');
+	t.assert.ok(existsSync(join(out, 'cutout.svg')));
+	t.assert.ok(!existsSync(join(out, 'gap.svg')));
+});

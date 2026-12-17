@@ -1,0 +1,32 @@
+{
+	"name": "singlepath-web",
+	"version": "0.1.0",
+	"private": true,
+	"license": "MIT",
+	"author": "LitoMore",
+	"type": "module",
+	"engines": {
+		"node": ">=22.18"
+	},
+	"scripts": {
+		"dev": "vite",
+		"build": "tsc --noEmit && vite build",
+		"preview": "vite preview"
+	},
+	"dependencies": {
+		"@fontsource-variable/inter": "^5.2.5",
+		"@resvg/resvg-wasm": "2.6.2",
+		"lucide-react": "1.88.0",
+		"pathkit-wasm": "1.0.0",
+		"react": "19.3.1",
+		"react-dom": "19.3.1"
+	},
+	"devDependencies": {
+		"@types/node": "^24.0.0",
+		"@types/react": "^19.0.0",
+		"@types/react-dom": "^19.0.0",
+		"@vitejs/plugin-react": "6.3.1",
+		"typescript": "6.0.3",
+		"vite": "8.4.1"
+	}
+}

@@ -1,0 +1,105 @@
+import {convert} from '../../scripts/convert.ts';
+import {inspect} from '../../scripts/input.ts';
+import {strategies} from '../../scripts/types.ts';
+import generic from '../../profiles/generic.json';
+import compact from '../../profiles/compact.json';
+import simple from '../../profiles/simple-icons.json';
+import {dispose} from './runtime.ts';
+import type {RequestData, Result} from './types.ts';
+
+const profiles = {generic, compact, 'simple-icons': simple};
+const reason = (error: unknown) =>
+	error instanceof Error ? error.message : String(error);
+
+function gradientSwatches(gradients: ReturnType<typeof inspect>['gradients']) {
+	const swatches: Result['gradients'] = {};
+	for (const [key, gradient] of Object.entries(gradients)) {
+		if (!gradient) {
+			continue;
+		}
+
+		const isRadial = gradient.name === 'radialGradient';
+		const stops: string[] = gradient.stops.map(
+			({color, offset}) =>
+				color + ' ' + (offset * 100) + '%',
+		);
+		swatches[key] = {
+			label: isRadial ? 'Radial gradient' : 'Linear gradient',
+			swatch:
+					stops.length === 1
+						? gradient.stops[0].color
+						: (isRadial ? 'radial-gradient(' : 'linear-gradient(90deg, ')
+							+ stops.join(', ')
+							+ ')',
+		};
+	}
+
+	return swatches;
+}
+
+globalThis.postMessage('ready');
+globalThis.addEventListener('message', ({data, ports}: MessageEvent<RequestData>) => {
+	const {xml, profile, title, cutout, gap, gapMode, precision} = data;
+	try {
+		const {colors, parts, viewBox, gradients} = inspect(xml);
+		const selected = cutout?.filter(paint => colors.includes(paint));
+		const result: Result = {
+			gradients: gradientSwatches(gradients),
+			colors,
+			cutout: selected ?? [],
+			count: parts.length,
+			viewBox,
+			variants: {},
+			issues: {},
+		};
+		// Keep preview geometry available while the user enters the required title.
+		const p = {
+			...profiles[profile],
+			precision: precision || profiles[profile].precision,
+			maxPrecision: precision || profiles[profile].maxPrecision,
+			requireTitle: profile === 'simple-icons' && Boolean(title.trim()),
+		};
+		for (const strategy of strategies) {
+			if (strategy !== 'union' && colors.length < 2) {
+				continue;
+			}
+
+			try {
+				const options = {
+					title,
+					strategy,
+					monochrome: false,
+					...(strategy === 'gap'
+						? {gap, gapMode}
+						: (strategy === 'cutout'
+							? {color: selected, suggestCutout: true}
+							: {})),
+				};
+				const {before, output, report} = convert(xml, p, options);
+				if (strategy === 'cutout' && report.color !== undefined) {
+					result.cutout = Array.isArray(report.color)
+						? report.color
+						: [report.color];
+				}
+
+				result.original = before;
+				result.variants[strategy] = {
+					svg: output,
+					path: /<path d="([^"]+)"/u.exec(output)![1],
+					difference: report.alphaDifference,
+					precision: 'precision' in report ? report.precision : p.maxPrecision,
+					optimization: report.optimizationDifference,
+					warning: report.warning,
+				};
+			} catch (error) {
+				result.issues[strategy] = reason(error);
+			} finally {
+				dispose();
+			}
+		}
+
+		ports[0].postMessage(result);
+	} catch (error) {
+		ports[0].postMessage({error: reason(error)});
+	}
+});

@@ -1,0 +1,26 @@
+import {convert as convertSvg} from './convert.ts';
+import type {
+	GapMode,
+	Options as RawOptions,
+	Profile,
+	Strategy,
+} from './types.ts';
+
+export {inspect, Review} from './input.ts';
+export {loadProfile, validate} from './profile.ts';
+export type {
+	GapMode, Profile, Source, Strategy,
+} from './types.ts';
+
+// CLI arguments arrive as strings. API callers can check these values at compile time.
+export type Options = Omit<RawOptions, 'strategy' | 'gapMode' | 'gap'> & {
+	strategy?: Strategy;
+	gapMode?: GapMode;
+	gap?: number;
+};
+
+export const convert: (
+	xml: string,
+	profile: Profile,
+	options?: Options,
+) => ReturnType<typeof convertSvg> = convertSvg;

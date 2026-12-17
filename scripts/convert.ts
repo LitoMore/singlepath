@@ -1,0 +1,208 @@
+import {optimize, type PluginsParams} from 'svgo';
+import {
+	strategies,
+	type Options,
+	type Decision,
+	type Profile,
+	type Strategy,
+} from './types.ts';
+import {geometry} from './geometry.ts';
+import {
+	inspect,
+	validPath,
+	Review,
+	paint,
+} from './input.ts';
+import {serialize, validate} from './profile.ts';
+import {compare, reference} from './compare.ts';
+
+const strategyNames = new Set<string>(strategies);
+
+function isStrategy(value: string): value is Strategy {
+	return strategyNames.has(value);
+}
+
+function compact(d: string, precision: number) {
+	const parameters: PluginsParams['convertPathData'] = {
+		floatPrecision: precision,
+		noSpaceAfterFlags: false,
+		// @ts-expect-error SVGO 4 accepts false to disable arc fitting but only declares the options object.
+		makeArcs: false,
+	};
+	const xml = optimize('<svg><path d="' + d + '"/></svg>', {
+		plugins: [{name: 'convertPathData', params: parameters}],
+	}).data;
+	return / d="([^"]+)"/u.exec(xml)?.[1] ?? d;
+}
+
+export function convert(
+	xml: string,
+	p: Profile,
+	{
+		title,
+		monochrome = false,
+		strategy,
+		color,
+		suggestCutout = false,
+		gap,
+		gapMode,
+	}: Options = {},
+) {
+	if (monochrome && strategy && strategy !== 'union') {
+		throw new Error('--monochrome is an alias for --strategy union.');
+	}
+
+	if (strategy !== undefined && !isStrategy(strategy)) {
+		throw new Error('Choose union, cutout or gap.');
+	}
+
+	const source = inspect(xml);
+	if (source.colors.length > 1 && !monochrome && strategy === undefined) {
+		throw new Review(
+			'Multiple paints ('
+			+ source.colors.join(', ')
+			+ '). Compare candidates or choose --strategy union, cutout or gap.',
+		);
+	}
+
+	const selected = strategy ?? 'union';
+	if (selected !== 'cutout' && color !== undefined) {
+		throw new Error('--color applies only to cutout.');
+	}
+
+	if (selected !== 'gap' && gap !== undefined) {
+		throw new Error('--gap applies only to gap.');
+	}
+
+	if (selected !== 'gap' && gapMode !== undefined) {
+		throw new Error('--gap-mode applies only to gap.');
+	}
+
+	const decision: Decision = {strategy: selected};
+	if (strategy === 'cutout' && (color !== undefined || !suggestCutout)) {
+		const chosen = Array.isArray(color) ? color : (color ? [color] : []);
+		if (chosen.length === 0) {
+			throw new Review('Select at least one paint to cut out.');
+		}
+
+		const paints = [
+			...new Set(
+				chosen.map(value =>
+					Object.hasOwn(source.gradients, value) ? value : paint(value),
+				),
+			),
+		];
+		// Preserve the single-color report format for existing callers.
+		decision.color = paints.length === 1 ? paints[0] : paints;
+	}
+
+	if (strategy === 'gap') {
+		gapMode ??= 'centered';
+		if (gapMode !== 'centered' && gapMode !== 'layered') {
+			throw new Error('Choose --gap-mode centered or layered.');
+		}
+
+		decision.gapMode = gapMode;
+		const width = Number(gap ?? 0.5);
+		if (
+			!Number.isFinite(width)
+			|| width <= 0
+			|| width >= p.size - (2 * p.padding)
+		) {
+			throw new Error('Choose a positive --gap smaller than the drawing area.');
+		}
+
+		decision.gap = width;
+	}
+
+	title = (title ?? source.title).trim().replaceAll(/\s+/gu, ' ');
+	if (p.requireTitle && !title) {
+		throw new Review('Provide the correct icon name with --title.');
+	}
+
+	// Preserve exact path data when the source already meets the requested profile.
+	if (
+		selected === 'union'
+		&& source.parts.length === 1
+		&& source.elements.path === 1
+	) {
+		let existing;
+		try {
+			existing = validate(xml, p);
+		} catch {
+			// Noncanonical inputs go through the normal conversion pipeline.
+		}
+
+		if (existing?.title === title) {
+			return {
+				output: xml,
+				before: xml,
+				png: compare(xml, xml).png,
+				report: {
+					...existing,
+					...decision,
+					unchanged: true,
+					optimizationDifference: 0,
+					alphaDifference: 0,
+					colors: source.colors,
+				},
+			};
+		}
+	}
+
+	const {
+		shape,
+		originalFit,
+		matrix: fit,
+		color: removed,
+	} = geometry(source, p, decision);
+	if (removed !== undefined) {
+		decision.color = removed;
+	}
+
+	const before = reference(source, originalFit, p.size);
+	// Measure intentional changes against the source. Gate optimization separately
+	// against the unrounded design when the strategy changes the silhouette.
+	const design =
+		selected === 'union'
+			? before
+			: serialize(validPath(shape).matrix(fit).toString(), title, p);
+	let reason = '';
+	for (let {precision} = p; precision <= p.maxPrecision; precision++) {
+		const path = validPath(shape).matrix(fit).abs().round(precision).toString();
+		for (const d of new Set([compact(path, precision), path])) {
+			const output = serialize(d, title, p);
+			try {
+				const report = validate(output, p);
+				if (report.warning) {
+					throw new Review(report.warning);
+				}
+
+				const {error, png} = compare(before, output);
+				const optimizationDifference =
+					design === before ? error : compare(design, output).error;
+				if (optimizationDifference > 0.005) {
+					throw new Review('Silhouette difference exceeds 0.5%.');
+				}
+
+				return {
+					output,
+					before,
+					png,
+					report: {
+						...report,
+						...decision,
+						optimizationDifference,
+						precision,
+						alphaDifference: error,
+						colors: source.colors,
+					},
+				};
+			} catch (error) {
+				reason = error instanceof Error ? error.message : String(error);
+			}
+		}
+	}
+
+	throw new Review('No acceptable result within profile precision. ' + reason);
+}
