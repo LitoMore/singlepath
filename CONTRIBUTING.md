@@ -37,6 +37,8 @@ npm run check
 
 This runs XO, strict TypeScript checks for the CLI and web app, and the test suite. Use `npm run lint -- --fix` to apply automatic fixes.
 
+The [CI workflow](.github/workflows/ci.yml) runs these checks and builds both the npm package and the web app with the latest Node.js release on pull requests and pushes to `main`. To check a branch before opening a pull request, select **Actions → CI → Run workflow**.
+
 For geometry changes, compare the source and result at the intended icon size. The [monochrome guide](references/monochrome.md) describes what to look for in each treatment.
 
 ## Build locally
