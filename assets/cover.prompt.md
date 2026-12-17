@@ -26,6 +26,18 @@ The SVG uses the same outlined lettering and paths as the README. Export from th
 rsvg-convert assets/og.svg -o web/public/og.png
 ```
 
+## GitHub repository social preview
+
+[SVG source](social-preview.svg) · [PNG for GitHub](social-preview.png)
+
+> Center the cobalt mark and navy wordmark on a 1280 × 640 canvas. Set “Turn SVG icons into a single path” underneath, with “single path” in cobalt. Place the three colored layers and the actual layered Gap output on either side of a short arrow. Keep the construction lines clear of the caption and the artwork legible at thumbnail size.
+
+The caption uses Inter at weight 510, converted to outlines. Export from the repository root with librsvg.
+
+```sh
+rsvg-convert assets/social-preview.svg -o assets/social-preview.png
+```
+
 ## Archived glass cover
 
 [Cover](cover.webp) · [Reference sheet](cover-reference.png)
