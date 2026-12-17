@@ -14,6 +14,18 @@ The [cover](cover.svg) is a hand-composed SVG. Its design brief is recorded belo
 node scripts/singlepath.ts convert fixtures/layers.svg --strategy gap --gap-mode layered --gap 0.85
 ```
 
+## Open Graph image
+
+[SVG source](og.svg) · [PNG for sharing](../web/public/og.png)
+
+> Arrange the README wordmark above the conversion example on a 1200 × 630 canvas. Center the colored layers, arrow and actual monochrome path below the wordmark. Fade in the dot grid toward the bottom and leave room around the artwork for preview crops.
+
+The SVG uses the same outlined lettering and paths as the README. Export from the repository root with librsvg.
+
+```sh
+rsvg-convert assets/og.svg -o web/public/og.png
+```
+
 ## Archived glass cover
 
 [Cover](cover.webp) · [Reference sheet](cover-reference.png)

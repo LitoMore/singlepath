@@ -62,10 +62,6 @@ const config: FlatXoConfig = [
 			'package-json/dependency-version-range': 'off',
 		},
 	},
-	{
-		files: ['web/index.html'],
-		rules: {'@html-eslint/require-open-graph-protocol': 'off'},
-	},
 ];
 
 export default config;

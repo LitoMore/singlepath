@@ -3,15 +3,64 @@
 	<head>
 		<meta charset="UTF-8">
 		<meta content="width=device-width, initial-scale=1.0" name="viewport">
-		<title>Singlepath — SVG converter</title>
+		<title>Singlepath — Convert SVG icons to a single path</title>
 		<meta
-			content="Convert SVGs into one monochrome path. Compare union, cutout and gap locally in your browser."
+			content="Convert an SVG icon to one monochrome path in your browser. Compare Union, Cutout and Gap, preview at icon sizes, then copy or download the SVG."
 			name="description"
 		>
+		<link href="https://litomore.github.io/singlepath/" rel="canonical">
 		<link href="./mark.svg" rel="icon">
+		<meta content="website" property="og:type">
+		<meta content="Singlepath" property="og:site_name">
+		<meta content="https://litomore.github.io/singlepath/" property="og:url">
+		<meta content="Singlepath — Convert SVG icons to a single path" property="og:title">
+		<meta
+			content="Compare three ways to turn a multicolor SVG into a monochrome icon. Work locally in your browser or use the Singlepath skill with your AI agent."
+			property="og:description"
+		>
+		<meta content="https://litomore.github.io/singlepath/og.png" property="og:image">
+		<meta content="image/png" property="og:image:type">
+		<meta content="1200" property="og:image:width">
+		<meta content="630" property="og:image:height">
+		<meta
+			content="Singlepath converts three colored layers into a single navy SVG path with gaps between the layers."
+			property="og:image:alt"
+		>
+		<meta content="summary_large_image" name="twitter:card">
+		<meta content="Singlepath — Convert SVG icons to a single path" name="twitter:title">
+		<meta
+			content="Compare Union, Cutout and Gap in your browser or convert SVG icons with the Singlepath skill for AI agents."
+			name="twitter:description"
+		>
+		<meta content="https://litomore.github.io/singlepath/og.png" name="twitter:image">
+		<meta
+			content="Singlepath converts three colored layers into a single navy SVG path with gaps between the layers."
+			name="twitter:image:alt"
+		>
+		<script type="application/ld+json">
+			{
+				"@context": "https://schema.org",
+				"@type": "WebApplication",
+				"name": "Singlepath",
+				"url": "https://litomore.github.io/singlepath/",
+				"image": "https://litomore.github.io/singlepath/og.png",
+				"description": "Convert SVG icons to a single monochrome path and compare the results locally in your browser.",
+				"applicationCategory": "DesignApplication",
+				"operatingSystem": "Any",
+				"isAccessibleForFree": true,
+				"offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+				"author": {"@type": "Person", "name": "LitoMore", "url": "https://github.com/LitoMore"}
+			}
+		</script>
 	</head>
 	<body>
-		<div id="root"></div>
+		<div id="root">
+			<noscript>
+				<h1>Singlepath SVG converter</h1>
+				<p>Enable JavaScript to convert an SVG icon to a single monochrome path in your browser.</p>
+				<p>You can also use the <a href="https://github.com/LitoMore/singlepath#use-the-agent-skill">Singlepath skill for AI agents</a> or the <a href="https://github.com/LitoMore/singlepath#use-the-cli">command line</a>.</p>
+			</noscript>
+		</div>
 		<script type="module" src="/src/main.tsx"></script>
 	</body>
 </html>

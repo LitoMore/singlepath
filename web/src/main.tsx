@@ -10,6 +10,7 @@ import {
 import {
 	ArrowUpRight,
 	BookOpen,
+	Bot,
 	Check,
 	ChevronDown,
 	ChevronRight,
@@ -46,7 +47,7 @@ import type {
 import './style.css';
 
 type DialogKind =
-	'import' | 'paste' | 'url' | 'guide' | 'zoom' | 'checks' | 'code';
+	'import' | 'paste' | 'url' | 'guide' | 'skill' | 'zoom' | 'checks' | 'code';
 type Background = 'dots' | 'white' | 'dark' | 'grid';
 const labels = {
 	original: 'Original',
@@ -162,6 +163,59 @@ function Modal({
 				{children}
 			</div>
 		</dialog>
+	);
+}
+
+function SkillSnippet({
+	label,
+	text,
+	action,
+}: {
+	label: string;
+	text: string;
+	action: string;
+}) {
+	const [status, setStatus] = useState('');
+	useEffect(() => {
+		if (!status) {
+			return;
+		}
+
+		const timer = setTimeout(() => {
+			setStatus('');
+		}, 2500);
+		return () => {
+			clearTimeout(timer);
+		};
+	}, [status]);
+
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(text);
+			setStatus('Copied');
+		} catch {
+			setStatus('Select the text to copy it manually.');
+		}
+	}
+
+	return (
+		<div className='skillSnippet'>
+			<div className='row'>
+				<h3>{label}</h3>
+				<button
+					className='plain'
+					aria-label={status === 'Copied' ? 'Copied' : 'Copy ' + action}
+					onClick={() => {
+						void copy();
+					}}
+				>
+					{status === 'Copied' ? <Check /> : <Copy />}
+					{status === 'Copied' ? 'Copied' : 'Copy'}
+				</button>
+			</div>
+			<pre><code>{text}</code></pre>
+			{status && status !== 'Copied' && <small role='alert'>{status}</small>}
+		</div>
 	);
 }
 
@@ -649,7 +703,19 @@ function App() {
 					</div>
 					<div className='group'>
 						<button
-							className='plain'
+							className='plain skillLink'
+							aria-haspopup='dialog'
+							onClick={() => {
+								open('skill');
+							}}
+						>
+							<Bot />
+							AI Skill
+						</button>
+						<button
+							className='plain guideLink'
+							aria-label='Guide'
+							title='Guide'
 							onClick={() => {
 								open('guide');
 							}}
@@ -686,7 +752,7 @@ function App() {
 				<div className='row head'>
 					<div>
 						<h1>SVG converter</h1>
-						<p>Turn an SVG into a single-path icon.</p>
+						<p>Convert an SVG icon to a single monochrome path.</p>
 					</div>
 					<div className='group actions'>
 						<button
@@ -1129,6 +1195,7 @@ function App() {
 							paste: 'Paste SVG',
 							url: 'Import from URL',
 							guide: 'Quick guide',
+							skill: 'Use Singlepath with an AI agent',
 							zoom: 'Compare strategies',
 							checks: 'Validation details',
 							code: codeType,
@@ -1269,6 +1336,36 @@ function App() {
 								<strong>{(active.optimization * 100).toFixed(3)}%</strong>{' '}
 								(limit 0.5%)
 							</p>
+						</div>
+					)}
+					{modal === 'skill' && (
+						<div className='skill'>
+							<p>
+								The Singlepath skill lets your AI agent convert SVGs, compare
+								monochrome versions and flag details that disappear at small sizes.
+							</p>
+							<SkillSnippet
+								label='Install in your project'
+								action='install command'
+								text='npx skills add LitoMore/singlepath'
+							/>
+							<p className='muted'>
+								Run in your project folder with Node.js 22.18 or later.
+							</p>
+							<SkillSnippet
+								label='Try a prompt'
+								action='prompt'
+								text='Use $singlepath to convert icon.svg to one monochrome path. Compare Union, Cutout and Gap at 16 px and show me which details change.'
+							/>
+							<a
+								className='plain'
+								href='https://github.com/LitoMore/singlepath/blob/main/SKILL.md'
+								target='_blank'
+								rel='noreferrer'
+							>
+								Read SKILL.md on GitHub
+								<ArrowUpRight size={15} />
+							</a>
 						</div>
 					)}
 					{modal === 'guide' && (

@@ -193,6 +193,10 @@ footer span,
 	color: var(--accent);
 	background: var(--soft);
 }
+.skillLink {
+	white-space: nowrap;
+	color: var(--accent);
+}
 .square {
 	width: 32px;
 	padding: 0;
@@ -768,6 +772,32 @@ dialog .row {
 dialog h2 {
 	font-size: 18px;
 }
+.skillSnippet .row {
+	margin: 14px 0 4px;
+}
+.skillSnippet h3 {
+	margin: 0;
+}
+.skillSnippet pre {
+	background: var(--bg);
+	border: 1px solid var(--line);
+	border-radius: 9px;
+	word-break: normal;
+	overflow-wrap: anywhere;
+	color: var(--ink);
+}
+.skillSnippet small {
+	display: block;
+	margin-top: 5px;
+}
+.skill .muted {
+	margin-top: 5px;
+}
+.skill a {
+	width: fit-content;
+	color: var(--accent);
+	margin: 16px 0 -5px -9px;
+}
 dialog.wide {
 	width: min(1400px, 94vw);
 }
@@ -1046,6 +1076,26 @@ form .primary {
 	.viewTools .sep,
 	.filebar .file > svg {
 		display: none;
+	}
+}
+@media (max-width: 480px) {
+	.guideLink {
+		font-size: 0;
+		gap: 0;
+	}
+	nav .sep {
+		display: none;
+	}
+	nav .plain {
+		padding-inline: 6px;
+	}
+}
+@media (max-width: 355px) {
+	.skillLink svg {
+		display: none;
+	}
+	nav .group {
+		gap: 0;
 	}
 }
 @media (max-width: 390px) {
