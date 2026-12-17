@@ -1121,7 +1121,43 @@ form .primary {
 		gap: 6px;
 	}
 }
-@media (min-width: 901px) and (max-height: 860px) {
+/* Let the comparison row use the space left after the controls and footer. */
+@media (min-width: 901px) and (max-height: 1180px) {
+	.app,
+	main.wrap,
+	main > section {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.app,
+	main > section {
+		grid-template-rows: auto 1fr;
+	}
+	main.wrap {
+		margin-block: 0;
+		grid-template-rows: auto 1fr auto auto;
+	}
+	main .stage {
+		flex: 1;
+		min-height: 84px;
+		height: auto;
+	}
+	main .stage .art {
+		height: 84%;
+	}
+	.fields > label {
+		display: grid;
+		grid-template-columns: 30% minmax(0, 1fr);
+		align-items: center;
+	}
+	.head {
+		padding-block: clamp(18px, 10vh - 78px, 32px);
+	}
+	footer {
+		padding-block: clamp(12px, 8vh - 62px, 24px);
+	}
+}
+@media (min-width: 901px) and (max-height: 960px) {
 	nav {
 		height: 56px;
 	}
@@ -1130,12 +1166,6 @@ form .primary {
 	}
 	.head p {
 		margin-top: 3px;
-	}
-	.stage {
-		height: clamp(130px, 19vh, 164px);
-	}
-	.stage .art {
-		height: 84%;
 	}
 	.panelTitle {
 		padding-top: 12px;
@@ -1168,8 +1198,42 @@ form .primary {
 	.export {
 		padding-top: 12px;
 	}
+}
+@media (min-width: 901px) and (max-height: 815px) {
+	.head {
+		padding-block: 12px 8px;
+	}
+	.head > div:first-child {
+		display: flex;
+		align-items: baseline;
+		gap: 12px;
+	}
+	.head h1 {
+		font-size: 26px;
+	}
+	.head p {
+		margin-top: 0;
+	}
+	.workspace {
+		margin-top: 12px;
+	}
+	.box {
+		padding-block: 10px;
+	}
+	.fields {
+		gap: 6px;
+	}
+	.field {
+		gap: 4px;
+	}
+	.codeBox pre {
+		height: 64px;
+	}
+	.sizes {
+		padding-bottom: 6px;
+	}
 	footer {
-		padding: 16px 0;
+		padding-block: 8px;
 	}
 }
 @media (prefers-reduced-motion: reduce) {
