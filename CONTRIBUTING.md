@@ -51,4 +51,6 @@ For geometry changes, compare the source and result at the intended icon size. T
 
 In the repository's **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
 
-The [Pages workflow](.github/workflows/pages.yml) builds the web workspace on each push to the default branch and publishes only `web/dist/`. To redeploy the same revision, open **Actions → Deploy to GitHub Pages → Run workflow** and select the default branch.
+The [Pages workflow](.github/workflows/pages.yml) publishes `web/dist/` when a push to `main` changes the web workspace, shared conversion code, profiles, SVG fixtures, root npm files, shared TypeScript configuration or the workflow itself.
+
+To redeploy the same revision, open **Actions → Deploy to GitHub Pages → Run workflow** and select `main`.
