@@ -743,6 +743,9 @@ footer {
 footer span {
 	gap: 6px;
 }
+footer div {
+	text-wrap: balance;
+}
 footer a {
 	color: var(--sub);
 	font-weight: 520;

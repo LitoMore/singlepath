@@ -1150,7 +1150,7 @@ function App() {
 						<ShieldCheck size={15} />
 						Processed locally in your browser
 					</span>
-					<span>
+					<div>
 						Singlepath by{' '}
 						<a
 							href='https://github.com/LitoMore'
@@ -1158,8 +1158,16 @@ function App() {
 							rel='noreferrer'
 						>
 							LitoMore
-						</a>
-					</span>
+						</a>, a member of{' '}
+						<a
+							href='https://simpleicons.org'
+							target='_blank'
+							rel='noreferrer'
+						>
+							Simple Icons
+						</a>{' '}
+						team
+					</div>
 				</footer>
 			</main>
 			<input
