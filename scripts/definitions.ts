@@ -242,7 +242,7 @@ export function resolveDefinitions(
 			delete attrs.overflow;
 		}
 
-		if (attrs.display === 'none' || attrs.opacity === '0') {
+		if (attrs.display === 'none') {
 			return undefined;
 		}
 
@@ -253,24 +253,8 @@ export function resolveDefinitions(
 			return undefined;
 		}
 
-		if (isLeaf && attrs['fill-opacity'] === '0') {
-			attrs.fill = 'none';
-			delete attrs['fill-opacity'];
-		}
-
-		if (isLeaf && attrs['stroke-opacity'] === '0') {
-			attrs.stroke = 'none';
-			delete attrs['stroke-opacity'];
-		}
-
 		for (const key of ['filter', 'mask', 'stroke-dasharray']) {
 			if (attrs[key] === 'none') {
-				delete attrs[key];
-			}
-		}
-
-		for (const key of ['opacity', 'stroke-opacity', 'fill-opacity']) {
-			if (attrs[key] !== undefined && Number(attrs[key]) === 1) {
 				delete attrs[key];
 			}
 		}

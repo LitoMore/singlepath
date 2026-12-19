@@ -9,6 +9,16 @@ Start with the feature that makes the mark recognizable at its intended size. Co
 | One shape overlaps another                                          | Gap with `--gap-mode layered`  | The upper edge stays intact. The full gap comes out of the lower shape.                          |
 | Two shapes meet as peers                                            | Gap with `--gap-mode centered` | Each side gives up half the gap. Check narrow tips on both sides.                                |
 
+## Compare opacity levels
+
+For a duotone icon with a faint fill and a solid outline, check whether the outline alone describes the whole symbol. If `inspect` lists `currentColor@0.2` and `currentColor`, try removing the 20% paint to keep the outline.
+
+```sh
+node scripts/singlepath.ts convert fixtures/duotone.svg --strategy cutout --color 'currentColor@0.2' -o outline.svg --preview outline.png
+```
+
+Check the result for missing edges. A faint stroke can complete a contour that the darker stroke only partly traces. Compare Union in that case. Cutout removes visible regions even when another paint lies underneath. If both regions need to remain distinguishable, try Gap where they touch.
+
 ## Compare drafts in the browser
 
 Try **Import SVG → clipped.svg** to see how a stripe follows the edge of a circular clip. Singlepath resolves local `<use>` references and clipping paths before fitting the icon. Masks, filters, complex CSS and gradients with transparent stops need review. See the [conversion checks](specification.md#conversion-and-visual-checks) for details.

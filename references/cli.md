@@ -14,7 +14,7 @@ Read `review.png` from left to right. It shows the fitted source, the converted 
 
 ## Compare multicolor drafts
 
-If `inspect` reports multiple paints, generate drafts before converting.
+If `inspect` exits with code 2 and lists multiple paints, compare drafts unless the treatment is already known. The same color at two opacity levels counts as two paints. Keep the exact keys in `colors`, including suffixes such as `@0.2`. The `translucent` map gives the base paint and effective opacity for each such key.
 
 ```sh
 node scripts/singlepath.ts candidates fixtures/inset.svg -o designs
@@ -51,7 +51,7 @@ For your own library, copy [generic.json](../profiles/generic.json), adjust the 
 
 ## Read the report
 
-`alphaDifference` measures the change from the fitted source. `optimizationDifference` measures the error after the chosen design is applied. A solid silhouette can score zero while losing an interior symbol. Always review the preview at the target size.
+`alphaDifference` measures the change from the fitted source, including changes in opacity. `optimizationDifference` measures the error after the chosen design is applied. Union checks against a rendering with every visible paint made opaque. Cutout and Gap check against their unrounded edited geometry. Always review the preview at the target size.
 
 Without `-o`, `convert` writes SVG to stdout and the JSON report to stderr. Run `node scripts/singlepath.ts --help` for all options.
 

@@ -322,6 +322,11 @@ function App() {
 		?? result?.cutout
 		?? [];
 	function selectPaints(paints: string[]) {
+		if (paints.length === result?.colors.length) {
+			notify('Keep at least one paint in the icon.');
+			return;
+		}
+
 		setCutout(paints);
 		choose('cutout');
 	}
@@ -561,11 +566,16 @@ function App() {
 			choose('union');
 		}
 	}, [result, strategy]);
+	// An SVG loaded as an image cannot inherit the page's currentColor.
+	// Set it on the preview root so explicit fills and gradients stay intact.
+	const original = bg === 'dark' || (dark && bg === 'dots')
+		? result?.original?.replace('<svg ', '<svg color="white" ')
+		: result?.original;
 	const panels = (isLarge = false) => (
 		<div className={'panels ' + bg + (isLarge ? ' large' : '')}>
 			{(['original', ...strategies] as const).map(key => {
 				const isOriginal = key === 'original';
-				const svg = isOriginal ? result?.original : result?.variants[key]?.svg;
+				const svg = isOriginal ? original : result?.variants[key]?.svg;
 				const isSelected = key === strategy;
 				const issue = isOriginal
 					? Object.values(result?.issues ?? {})[0]
@@ -580,7 +590,7 @@ function App() {
 										{result?.colors.slice(0, 5).map(c => (
 											<i
 												key={c}
-												style={{background: result.gradients[c]?.swatch ?? c}}
+												style={{background: result.swatches[c]?.swatch ?? c}}
 											/>
 										))}
 									</span>
@@ -602,7 +612,7 @@ function App() {
 									)
 									: (
 										<span className='muted'>
-											{issue ?? (isOriginal ? 'No preview' : 'Requires two colors')}
+											{issue ?? (isOriginal ? 'No preview' : 'Requires two paints')}
 										</span>
 									))}
 						</div>
@@ -938,6 +948,7 @@ function App() {
 												type='button'
 												className='plain invert'
 												aria-label='Invert cutout selection'
+												disabled={selectedPaints.length === 0}
 												onClick={() => {
 													selectPaints(
 														result.colors.filter(
@@ -959,11 +970,11 @@ function App() {
 									{result?.colors.map(c => (
 										<button
 											key={c}
-											title={'Cut out ' + c}
+											title={'Cut out ' + (result.swatches[c]?.label ?? c)}
 											aria-label={'Cut out ' + c}
 											aria-pressed={selectedPaints.includes(c)}
 											className='paint'
-											style={{background: result.gradients[c]?.swatch ?? c}}
+											style={{background: result.swatches[c]?.swatch ?? c}}
 											disabled={result.colors.length < 2}
 											onClick={() => {
 												if (result.colors.length === 2) {
@@ -986,7 +997,7 @@ function App() {
 										{!result || result.colors.length < 2
 											? '—'
 											: (selectedPaints.length === 1
-												? (result?.gradients[selectedPaints[0]]?.label
+												? (result?.swatches[selectedPaints[0]]?.label
 													?? selectedPaints[0])
 												: selectedPaints.length + ' selected')}
 									</span>
@@ -1344,6 +1355,10 @@ function App() {
 								<strong>{(active.optimization * 100).toFixed(3)}%</strong>{' '}
 								(limit 0.5%)
 							</p>
+							<p>
+								The source difference includes changes in opacity, cutouts and gaps.
+								The error limit applies to the chosen solid design.
+							</p>
 						</div>
 					)}
 					{modal === 'skill' && (
@@ -1381,12 +1396,19 @@ function App() {
 							<p>
 								Drag in an SVG, paste its markup, or load a public SVG URL. Use
 								static paths and shapes with solid colors or opaque gradients.
+								Supported strokes are outlined automatically.
+								Zero opacity is invisible. Different opacity levels are separate
+								paints. The original shows transparency and the output uses solid fill.
 								Each linear or radial gradient counts as one paint in Cutout and
 								Gap. Local references, clipping paths and common export
 								attributes are handled automatically. Expand text, masks and
 								complex styles first.
 							</p>
 							<h3>Choose a treatment</h3>
+							<p>
+								Try the duotone camera in Import SVG. Cut out the 20% fill to keep
+								the lens and outline. Compare them with the solid Union preview.
+							</p>
 							<p>
 								<strong>Union</strong> merges all filled regions. Color
 								boundaries disappear.

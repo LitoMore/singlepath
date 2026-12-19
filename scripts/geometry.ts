@@ -17,6 +17,7 @@ import {
 import {transform, Review, validPath} from './input.ts';
 import {bounds} from './profile.ts';
 import {suggestCutout} from './cutout.ts';
+import {areas} from './winding.ts';
 
 const caps: Record<string, StrokeCap> = {
 	butt: StrokeCap.Butt,
@@ -38,7 +39,7 @@ function requirePath(shape: Path2D | undefined, message: string) {
 	return shape;
 }
 
-function outlines(parts: Part[]) {
+function outlines(parts: Part[], strokePrecision: number) {
 	const paths = [];
 	for (const part of parts) {
 		const {d, fill, rule, stroke, width, cap, join, miterLimit, chain} = part;
@@ -58,8 +59,12 @@ function outlines(parts: Part[]) {
 		// Outline in local coordinates so non-uniform transforms also scale the pen.
 		// Expand arcs before outlining. Skia can drop a conic segment where
 		// a rounded stroke coincides with a curved clip.
-		const outline = new Path2D(validPath(d).unarc().toString()).stroke({
-			width,
+		// Skia approximates offsets in local units. Give thin pens enough
+		// resolution, then snap away floating-point seams before boolean ops.
+		const scale = Math.min(4096, Math.max(64, 64 / width));
+		const digits = Math.max(0, Math.min(12, strokePrecision - Math.floor(Math.log10(width))));
+		const outline = new Path2D(validPath(d).unarc().scale(scale).toString()).stroke({
+			width: width * scale,
 			cap: caps[cap],
 			join: joins[join],
 			miterLimit,
@@ -67,7 +72,7 @@ function outlines(parts: Part[]) {
 		requirePath(outline, 'Unable to outline this stroke.');
 
 		paths.push({
-			d: transform(outline.toSVGString(), chain),
+			d: transform(validPath(outline.toSVGString()).scale(1 / scale).round(digits).toString(), chain),
 			rule: 'nonzero',
 			color: stroke,
 			clips: part.clips,
@@ -93,7 +98,7 @@ function merge(shapes: Path2D[]) {
 }
 
 function winding(path: Path2D) {
-	return new Path2D(path).simplify().asWinding().toSVGString();
+	return areas(new Path2D(path).simplify().toSVGString()).join('');
 }
 
 // Walk from the top layer down. Later paint hides earlier paint even when the
@@ -227,11 +232,13 @@ export function geometry(
 	source: Source,
 	p: Profile,
 	{strategy, color, gap = 0.5, gapMode}: Decision,
+	strokePrecision = 5,
 ) {
-	const paths = outlines(source.parts);
+	const paths = outlines(source.parts, strokePrecision);
 	const layers = clippedLayers(paths);
 	const union =
 		paths.length === 1
+		&& source.parts.every(part => part.stroke === 'none' || part.width === 0)
 		&& paths[0].rule === 'nonzero'
 		&& paths[0].clips.length === 0
 			? paths[0].d

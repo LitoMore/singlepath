@@ -106,3 +106,15 @@ await test('transparent, missing, external, recursive and active gradients need 
 		Review,
 	);
 });
+
+await test('gradient stops accept opaque alpha notation and flag actual transparency', (t: test.TestContext) => {
+	for (const value of ['#f00f', '#ff0000ff', 'rgba(255,0,0,1)', 'rgb(255 0 0 / 100%)', 'rgb(255 0 0)']) {
+		const xml = svg(linear.replace('#f00', () => value));
+		t.assert.strictEqual(inspect(xml).gradients['url(#G)']?.stops[0].color, '#ff0000');
+	}
+
+	for (const value of ['#f008', '#ff000080', 'rgba(255,0,0,.5)', 'rgb(255 0 0 / 50%)']) {
+		const xml = svg(linear.replace('#f00', () => value));
+		t.assert.throws(() => inspect(xml), /Gradient #G has transparency/u);
+	}
+});

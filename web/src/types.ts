@@ -13,7 +13,7 @@ export type RequestData = {
 export type Result = {
 	original?: string;
 	colors: string[];
-	gradients: Record<string, {label: string; swatch: string}>;
+	swatches: Record<string, {label: string; swatch: string}>;
 	cutout: string[];
 	count: number;
 	viewBox: number[];

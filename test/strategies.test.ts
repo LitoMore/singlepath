@@ -16,6 +16,7 @@ import {convert} from '../scripts/convert.ts';
 import {loadProfile, validate} from '../scripts/profile.ts';
 import {pixels} from '../scripts/compare.ts';
 import {Review} from '../scripts/input.ts';
+import type {Source} from '../scripts/types.ts';
 
 const p = loadProfile();
 const fixture = readFileSync('fixtures/inset.svg', 'utf8');
@@ -437,4 +438,20 @@ await test('when no colors touch, candidates reports the skipped gap and keeps u
 	t.assert.strictEqual(report.skipped[0].strategy, 'gap');
 	t.assert.ok(existsSync(join(out, 'cutout.svg')));
 	t.assert.ok(!existsSync(join(out, 'gap.svg')));
+});
+
+await test('CLI reuses the inspected opacity key to cut out the duotone camera fill', (t: test.TestContext) => {
+	const file = 'fixtures/duotone.svg';
+	const inspection = cli('inspect', file);
+	t.assert.strictEqual(inspection.status, 2);
+	const {colors, translucent} = JSON.parse(inspection.stdout) as Pick<Source, 'colors' | 'translucent'>;
+	t.assert.deepStrictEqual(colors, ['currentColor@0.2', 'currentColor']);
+	t.assert.strictEqual(translucent[colors[0]]?.opacity, 0.2);
+	const run = cli('convert', file, '--strategy', 'cutout', '--color', colors[0]);
+	t.assert.strictEqual(run.status, 0, run.stderr);
+	t.assert.strictEqual(validate(run.stdout, p).title, 'Camera');
+	const report = JSON.parse(run.stderr) as ReturnType<typeof convert>['report'];
+	t.assert.strictEqual(report.color, colors[0]);
+	t.assert.ok(report.alphaDifference > 0.1);
+	t.assert.ok(report.optimizationDifference <= 0.005);
 });

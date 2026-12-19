@@ -1,11 +1,11 @@
-import type {Source, ClipPart} from './types.ts';
+import type {Source, ClipPart, OpacityGroup} from './types.ts';
 import {Resvg, PNG} from './runtime.ts';
 import {ns, transform} from './input.ts';
 import {escape} from './profile.ts';
 
 // Render the accepted primitives with independent SVG clipping, not the
 // boolean result. Never forward original definitions, URLs or active markup.
-export function reference(source: Source, fit: number[], size: number) {
+export function reference(source: Source, fit: number[], size: number, shouldFlatten = false) {
 	const ids = new Map<ClipPart[], string>();
 	const defs: string[] = [];
 	const paints = new Map<string, string>();
@@ -63,23 +63,46 @@ export function reference(source: Source, fit: number[], size: number) {
 		return id;
 	}
 
-	const content = source.parts
-		.map(
-			({d, chain, rule, fill, stroke, width, cap, join, miterLimit, clips}) => {
-				let shape = `<path d="${escape(d)}" fill="${paints.get(fill) ?? fill}" fill-rule="${rule}" stroke="${paints.get(stroke) ?? stroke}"`
-					+ ` stroke-width="${width}" stroke-linecap="${cap}" stroke-linejoin="${join}" stroke-miterlimit="${miterLimit}"/>`;
-				for (const value of chain) {
-					shape = '<g transform="' + escape(value) + '">' + shape + '</g>';
-				}
+	function resolve(key: string) {
+		const base = source.translucent[key]?.paint ?? key;
+		return paints.get(base) ?? base;
+	}
 
-				for (const clip of clips) {
-					shape = '<g clip-path="url(#' + clipId(clip) + ')">' + shape + '</g>';
-				}
+	// Siblings from one translucent group must overlap before opacity is
+	// applied. Recreate only their shared opacity ancestors in drawing order.
+	let content = '';
+	let open: OpacityGroup[] = [];
+	for (const part of source.parts) {
+		const {d, chain, rule, fill, stroke, width, cap, join, miterLimit, clips} = part;
+		const groups = shouldFlatten ? [] : part.opacityGroups;
+		let shared = 0;
+		while (shared < open.length && open[shared] === groups[shared]) {
+			shared++;
+		}
 
-				return shape;
-			},
-		)
-		.join('');
+		content += '</g>'.repeat(open.length - shared);
+		for (const {opacity} of groups.slice(shared)) {
+			content += '<g opacity="' + opacity + '">';
+		}
+
+		open = groups;
+		const fillAlpha = !shouldFlatten && part.fillOpacity < 1 ? ' fill-opacity="' + part.fillOpacity + '"' : '';
+		const strokeAlpha = !shouldFlatten && part.strokeOpacity < 1 ? ' stroke-opacity="' + part.strokeOpacity + '"' : '';
+		let shape = `<path d="${escape(d)}" fill="${resolve(fill)}" fill-rule="${rule}" stroke="${resolve(stroke)}"`
+			+ fillAlpha + strokeAlpha
+			+ ` stroke-width="${width}" stroke-linecap="${cap}" stroke-linejoin="${join}" stroke-miterlimit="${miterLimit}"/>`;
+		for (const value of chain) {
+			shape = '<g transform="' + escape(value) + '">' + shape + '</g>';
+		}
+
+		for (const clip of clips) {
+			shape = '<g clip-path="url(#' + clipId(clip) + ')">' + shape + '</g>';
+		}
+
+		content += shape;
+	}
+
+	content += '</g>'.repeat(open.length);
 	const definitions = defs.length > 0 ? `<defs>${defs.join('')}</defs>` : '';
 	return `<svg xmlns="${ns}" viewBox="0 0 ${size} ${size}">${definitions}<g transform="matrix(${fit.join(' ')})">${content}</g></svg>`;
 }

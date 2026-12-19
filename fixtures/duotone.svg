@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
+  <title>Camera</title>
+  <path fill-opacity=".2" stroke-linejoin="round" d="M3 6H7L9 3H15L17 6H21Q23 6 23 8V19Q23 21 21 21H3Q1 21 1 19V8Q1 6 3 6Z"/>
+  <circle fill="none" cx="12" cy="13" r="4"/>
+  <path stroke-linecap="round" d="M18 9h1"/>
+</svg>

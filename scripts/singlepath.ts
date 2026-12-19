@@ -20,6 +20,7 @@ singlepath validate OUTPUT.svg [--profile NAME|FILE]
 Profiles include generic (default), compact and simple-icons.
 Without -o, convert writes SVG to stdout and the report to stderr.
 --monochrome aliases --strategy union. Repeat --color to cut out multiple paints.
+Use paint keys from inspect, including opacity levels such as currentColor@0.2.
 Gap separates different paints by 0.5 output units by default.
 Centered splits the gap equally (default). Layered cuts only the paint underneath.
 Candidates uses outline and color similarity for Cutout. Use --color to override.
@@ -81,7 +82,7 @@ function main() {
 				strokes: parts.filter(p => p.stroke !== 'none' && p.width > 0).length,
 				...(isReviewRequired && {
 					reason:
-						'Multiple colors require a monochrome design decision. Run candidates to compare strategies.',
+						'Multiple paints require a monochrome design decision. Run candidates to compare strategies.',
 				}),
 			}),
 		);

@@ -5,6 +5,7 @@ import {
 	type Decision,
 	type Profile,
 	type Strategy,
+	type Source,
 } from './types.ts';
 import {geometry} from './geometry.ts';
 import {
@@ -88,7 +89,7 @@ export function convert(
 		const paints = [
 			...new Set(
 				chosen.map(value =>
-					Object.hasOwn(source.gradients, value) ? value : paint(value),
+					source.colors.includes(value) ? value : paint(value),
 				),
 			),
 		];
@@ -150,12 +151,39 @@ export function convert(
 		}
 	}
 
+	// A nearly coincident stroke endpoint can leave a sliver that upsets
+	// Skia's union. Retry on a coarser grid only after rejecting the first
+	// output. Both passes must match the same independently rendered silhouette.
+	const settings = {...decision, title};
+	try {
+		return exportIcon(source, p, settings, 5);
+	} catch (error) {
+		if (
+			!(error instanceof OutputMismatch)
+			|| selected !== 'union'
+			|| source.parts.every(part => part.stroke === 'none' || part.width === 0)
+		) {
+			throw error;
+		}
+
+		return exportIcon(source, p, settings, 4);
+	}
+}
+
+class OutputMismatch extends Review {}
+
+function exportIcon(
+	source: Source,
+	p: Profile,
+	{title, ...decision}: Decision & {title: string},
+	strokePrecision: number,
+) {
 	const {
 		shape,
 		originalFit,
 		matrix: fit,
 		color: removed,
-	} = geometry(source, p, decision);
+	} = geometry(source, p, decision, strokePrecision);
 	if (removed !== undefined) {
 		decision.color = removed;
 	}
@@ -164,8 +192,10 @@ export function convert(
 	// Measure intentional changes against the source. Gate optimization separately
 	// against the unrounded design when the strategy changes the silhouette.
 	const design =
-		selected === 'union'
-			? before
+		decision.strategy === 'union'
+			? (source.colors.some(key => source.translucent[key])
+				? reference(source, originalFit, p.size, true)
+				: before)
 			: serialize(validPath(shape).matrix(fit).toString(), title, p);
 	let reason = '';
 	for (let {precision} = p; precision <= p.maxPrecision; precision++) {
@@ -204,5 +234,5 @@ export function convert(
 		}
 	}
 
-	throw new Review('No acceptable result within profile precision. ' + reason);
+	throw new OutputMismatch('No acceptable result within profile precision. ' + reason);
 }

@@ -2,7 +2,6 @@ import init, {type Path} from 'pathkit-wasm';
 import pathURL from 'pathkit-wasm/bin/pathkit.wasm?url';
 import {initWasm, Resvg as Renderer} from '@resvg/resvg-wasm';
 import renderURL from '@resvg/resvg-wasm/index_bg.wasm?url';
-import {orient} from './winding.ts';
 
 const [kit] = await Promise.all([
 	fetch(pathURL)
@@ -80,10 +79,14 @@ export class Path2D {
 	toSVGString() {
 		return this.#native.toSVGString();
 	}
+}
 
-	asWinding() {
-		return {toSVGString: () => orient(this.toSVGString())};
-	}
+export function containment() {
+	const context = new OffscreenCanvas(1, 1).getContext('2d')!;
+	return (d: string) => {
+		const path = new globalThis.Path2D(d);
+		return (x: number, y: number) => context.isPointInPath(path, x, y);
+	};
 }
 
 export class Resvg {

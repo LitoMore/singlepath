@@ -11,8 +11,8 @@ const profiles = {generic, compact, 'simple-icons': simple};
 const reason = (error: unknown) =>
 	error instanceof Error ? error.message : String(error);
 
-function gradientSwatches(gradients: ReturnType<typeof inspect>['gradients']) {
-	const swatches: Result['gradients'] = {};
+function paintSwatches({gradients, translucent}: ReturnType<typeof inspect>) {
+	const swatches: Result['swatches'] = {};
 	for (const [key, gradient] of Object.entries(gradients)) {
 		if (!gradient) {
 			continue;
@@ -34,6 +34,23 @@ function gradientSwatches(gradients: ReturnType<typeof inspect>['gradients']) {
 		};
 	}
 
+	for (const [key, layer] of Object.entries(translucent)) {
+		if (!layer) {
+			continue;
+		}
+
+		const {paint, opacity} = layer;
+		const percent = Number((100 * opacity).toPrecision(5)) + '%';
+		const gradient = swatches[paint];
+		const shade = 'rgb(255 255 255 / ' + (1 - opacity) + ')';
+		swatches[key] = {
+			label: (gradient?.label ?? paint) + ' · ' + percent,
+			swatch: gradient?.swatch.includes('gradient(')
+				? 'linear-gradient(' + shade + ', ' + shade + '), ' + gradient.swatch
+				: 'color-mix(in srgb, ' + (gradient?.swatch ?? paint) + ' ' + percent + ', transparent)',
+		};
+	}
+
 	return swatches;
 }
 
@@ -41,10 +58,11 @@ globalThis.postMessage('ready');
 globalThis.addEventListener('message', ({data, ports}: MessageEvent<RequestData>) => {
 	const {xml, profile, title, cutout, gap, gapMode, precision} = data;
 	try {
-		const {colors, parts, viewBox, gradients} = inspect(xml);
+		const source = inspect(xml);
+		const {colors, parts, viewBox} = source;
 		const selected = cutout?.filter(paint => colors.includes(paint));
 		const result: Result = {
-			gradients: gradientSwatches(gradients),
+			swatches: paintSwatches(source),
 			colors,
 			cutout: selected ?? [],
 			count: parts.length,

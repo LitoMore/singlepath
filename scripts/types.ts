@@ -23,7 +23,11 @@ export type ClipPart = {
 	rule: string;
 	clips: ClipPart[][];
 };
+export type OpacityGroup = {opacity: number};
 export type Part = ClipPart & {
+	opacityGroups: OpacityGroup[];
+	fillOpacity: number;
+	strokeOpacity: number;
 	fill: string;
 	stroke: string;
 	width: number;
@@ -38,6 +42,7 @@ export type Source = {
 	viewBox: number[];
 	elements: Record<string, number>;
 	gradients: Partial<Record<string, Gradient>>;
+	translucent: Partial<Record<string, {paint: string; opacity: number}>>;
 };
 export type Layer = {shape: Path2D; color: string};
 export type Profile = {

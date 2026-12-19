@@ -8,6 +8,7 @@ import type {
 	Gradient,
 	ClipPart,
 	Part,
+	OpacityGroup,
 	Source,
 } from './types.ts';
 import {cleanHeader, resolveDefinitions, localUrl} from './definitions.ts';
@@ -111,7 +112,7 @@ const fields: Record<string, string> = {
 	polyline: 'points',
 };
 const paintProps = new Set(
-	'fill stroke fill-rule clip-rule stroke-width stroke-linejoin stroke-linecap stroke-miterlimit'.split(
+	'fill stroke fill-opacity stroke-opacity fill-rule clip-rule stroke-width stroke-linejoin stroke-linecap stroke-miterlimit'.split(
 		' ',
 	),
 );
@@ -209,6 +210,55 @@ function shape(name: string, a: Attributes) {
 	return `M${cx - rx} ${cy}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`;
 }
 
+// Closing a single straight segment encloses no fill. A path can contain
+// several such strokes, even when it inherits the default black fill.
+function onlyLineSegments(d: string) {
+	let hasSegment = false;
+	let hasOnlyLines = true;
+	validPath(d).iterate(([command]) => {
+		const kind = command.toUpperCase();
+		if (kind === 'M' || kind === 'Z') {
+			hasSegment = false;
+		} else {
+			if (hasSegment || !['L', 'H', 'V'].includes(kind)) {
+				hasOnlyLines = false;
+			}
+
+			hasSegment = true;
+		}
+	});
+	return hasOnlyLines;
+}
+
+function parseOpacity(raw = '1') {
+	const value = raw.trim();
+	const alpha = value.endsWith('%')
+		? number(value.slice(0, -1)) / 100
+		: number(value);
+	return Math.min(1, Math.max(0, alpha));
+}
+
+// Keep the base paint separate from alpha. A group composites its children
+// together, while fill-opacity and stroke-opacity apply to individual paints.
+function splitAlpha(value: string) {
+	const color = value.trim().toLowerCase();
+	if (color === 'transparent') {
+		return {base: 'none', alpha: 0};
+	}
+
+	if (/^#(?:[\da-f]{4}|[\da-f]{8})$/u.test(color)) {
+		const digits = color.length === 5 ? 1 : 2;
+		const alpha = Number.parseInt(color.slice(-digits), 16) / (digits === 1 ? 15 : 255);
+		return {base: color.slice(0, -digits), alpha};
+	}
+
+	const rgba = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,([^(),]+)\)$/u.exec(color)
+		?? /^rgba?\(\s*(\d+)\s+(\d+)\s+(\d+)\s*\/([^(),]+)\)$/u.exec(color);
+	return rgba
+		? {base: 'rgb(' + rgba.slice(1, 4).join(',') + ')', alpha: parseOpacity(rgba[4])}
+		: {base: value, alpha: 1};
+}
+
 export function paint(value: string) {
 	const color = value.trim().toLowerCase();
 	if (color === 'black') {
@@ -231,7 +281,8 @@ export function paint(value: string) {
 		return '#008000';
 	}
 
-	const rgb = /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/u.exec(color);
+	const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/u.exec(color)
+		?? /^rgba?\(\s*(\d+)\s+(\d+)\s+(\d+)\s*\)$/u.exec(color);
 	if (rgb?.slice(1).every(n => Number(n) <= 255) === true) {
 		return (
 			'#'
@@ -246,7 +297,12 @@ export function paint(value: string) {
 		return '#' + [...color.slice(1)].map(c => c + c).join('');
 	}
 
-	if (/^#[\da-f]{6}$/u.test(color) || ['none', 'currentcolor'].includes(color)) {
+	// The renderer expects the SVG spelling, including when used as a stroke paint.
+	if (color === 'currentcolor') {
+		return 'currentColor';
+	}
+
+	if (/^#[\da-f]{6}$/u.test(color) || color === 'none') {
 		return color;
 	}
 
@@ -358,12 +414,8 @@ function gradientPaint(
 			}
 		}
 
-		const opacity = (stop['stop-opacity'] ?? '1').trim();
-		const raw = stop['stop-color'] ?? '#000';
-		const alpha = opacity.endsWith('%')
-			? number(opacity.slice(0, -1)) / 100
-			: number(opacity);
-		if (alpha !== 1 || raw.trim().toLowerCase() === 'transparent') {
+		const {base, alpha} = splitAlpha(stop['stop-color'] ?? '#000');
+		if (alpha < 1 || parseOpacity(stop['stop-opacity']) < 1) {
 			refuse(
 				'Gradient #'
 				+ id
@@ -371,7 +423,7 @@ function gradientPaint(
 			);
 		}
 
-		const color = paint(raw);
+		const color = paint(base);
 		if (color === 'none') {
 			refuse('Choose an opaque stop color in #' + id + '.');
 		}
@@ -404,6 +456,21 @@ export function inspect(xml: string): Source {
 		return key;
 	}
 
+	const translucent: Source['translucent'] = {};
+	function layer(value: string, channel: string | undefined, groupAlpha: number) {
+		const {base, alpha} = splitAlpha(value);
+		const amount = alpha * parseOpacity(channel);
+		const basePaint = amount === 0 ? 'none' : resolvePaint(base);
+		if (basePaint === 'none' || (amount === 1 && groupAlpha === 1)) {
+			return {key: basePaint, amount};
+		}
+
+		const effective = Number((amount * groupAlpha).toPrecision(12));
+		const key = basePaint + '@' + effective;
+		translucent[key] = {paint: basePaint, opacity: effective};
+		return {key, amount};
+	}
+
 	const colors = new Set<string>();
 	const elements: Source['elements'] = {};
 	const initial = {
@@ -418,7 +485,7 @@ export function inspect(xml: string): Source {
 		node: SvgNode,
 		inherited: Attributes,
 		transforms: string[],
-		context: {isClipping: boolean; isRelative: boolean},
+		context: {isClipping: boolean; isRelative: boolean; groups?: OpacityGroup[]},
 	): ClipPart[] {
 		const {isClipping, isRelative: hasRelativeUnits} = context;
 		if (--remaining < 0) {
@@ -442,6 +509,13 @@ export function inspect(xml: string): Source {
 			refuse('Convert text to outlines.');
 		}
 
+		const alpha = isClipping ? 1 : parseOpacity(a.opacity);
+		if (!alpha) {
+			return [];
+		}
+
+		const parents = context.groups ?? [];
+		const groups = alpha === 1 ? parents : [...parents, {opacity: alpha}];
 		const style = {...inherited};
 		for (const [key, value] of Object.entries(a)) {
 			if (paintProps.has(key)) {
@@ -450,6 +524,7 @@ export function inspect(xml: string): Source {
 				checkTransform(value);
 			} else if (
 				!fields[name].split(' ').includes(key)
+				&& key !== 'opacity'
 				&& key !== 'clip-path'
 				&& !key.startsWith('data-')
 			) {
@@ -461,7 +536,7 @@ export function inspect(xml: string): Source {
 		let parts: ClipPart[];
 		if (['svg', 'g', 'clipPath'].includes(name)) {
 			parts = children.flatMap(child =>
-				visit(child, style, chain, context),
+				visit(child, style, chain, {...context, groups}),
 			);
 		} else {
 			if (
@@ -499,12 +574,17 @@ export function inspect(xml: string): Source {
 			};
 			if (!isClipping) {
 				elements[name] = (elements[name] ?? 0) + 1;
-				const fill = name === 'line' ? 'none' : resolvePaint(style.fill);
-				const stroke = resolvePaint(style.stroke);
 				const width = number((style['stroke-width'] ?? '1').replace(/px$/u, ''));
 				if (width < 0) {
 					refuse('Invalid stroke width.');
 				}
+
+				const groupAlpha = groups.reduce((product, group) => product * group.opacity, 1);
+				const stroke = layer(width ? style.stroke : 'none', style['stroke-opacity'], groupAlpha);
+				const isLine = name === 'line'
+					|| (['path', 'polyline', 'polygon'].includes(name)
+						&& style.fill !== 'none' && stroke.key !== 'none' && onlyLineSegments(part.d));
+				const fill = layer(isLine ? 'none' : style.fill, style['fill-opacity'], groupAlpha);
 
 				const cap = style['stroke-linecap'] ?? 'butt';
 				const join = style['stroke-linejoin'] ?? 'miter';
@@ -517,13 +597,16 @@ export function inspect(xml: string): Source {
 					refuse('Unsupported stroke cap, join or miter limit.');
 				}
 
-				if (fill === 'none' && (stroke === 'none' || !width)) {
+				if (fill.key === 'none' && stroke.key === 'none') {
 					return [];
 				}
 
 				Object.assign(part, {
-					fill,
-					stroke,
+					fill: fill.key,
+					stroke: stroke.key,
+					opacityGroups: groups,
+					fillOpacity: fill.amount,
+					strokeOpacity: stroke.amount,
 					width,
 					cap,
 					join,
@@ -615,5 +698,6 @@ export function inspect(xml: string): Source {
 		viewBox,
 		elements,
 		gradients,
+		translucent,
 	};
 }

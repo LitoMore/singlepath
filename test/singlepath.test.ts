@@ -95,7 +95,7 @@ await test('unsupported effects and external content stop before conversion', (t
 		'<image href="x"/>',
 		'<g mask="url(#a)"/>',
 		'<script/>',
-		'<path opacity=".5"/>',
+		'<path opacity="var(--alpha)" d="M0 0H24V24Z"/>',
 		'<g onclick="x"/>',
 		'<path d="M0 0H24V24Z" clip-path="url(#missing)"/>',
 	]) {
