@@ -332,6 +332,10 @@ export default function SortingGuide({requestAreas, shouldAutoPlay}: Props) {
 	const [examples, setExamples] = useState<Record<Layout, Example>>();
 	const [error, fail] = useState('');
 	useEffect(() => {
+		if (!requestAreas) {
+			return;
+		}
+
 		const items = Object.keys(layouts) as Layout[];
 		const loaded: Partial<Record<Layout, Example>> = {};
 		const cancel = items.map(name =>

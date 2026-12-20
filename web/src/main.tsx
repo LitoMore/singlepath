@@ -1063,7 +1063,7 @@ function App() {
 								</div>
 							)}
 						</div>
-						{active
+						{active && requestAreas
 							? (
 								<Areas
 									key={dimensions + '/' + active.path}
@@ -1232,7 +1232,9 @@ function App() {
 				>
 					{modal === 'sorting' && (
 						<Suspense fallback={<p role='status'>Loading examples…</p>}>
-							<SortingGuide requestAreas={requestAreas} shouldAutoPlay={isSortingLink} />
+							{!requestAreas && error
+								? <p role='alert'>The SVG engine is unavailable. Reload the page to try again.</p>
+								: <SortingGuide requestAreas={requestAreas} shouldAutoPlay={isSortingLink} />}
 						</Suspense>
 					)}
 					{modal === 'iconify' && (

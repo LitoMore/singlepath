@@ -1,5 +1,6 @@
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
+import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {svgPathBbox} from 'svg-path-bbox';
 import {chromium} from 'playwright-core';
@@ -83,6 +84,11 @@ await test('the sorting guide opens directly from documentation links', async (t
 	const lesson = page.getByRole('dialog', {name: 'How sorting works'});
 	const areas = page.getByRole('button', {name: 'Areas', exact: true});
 	const guide = page.getByRole('button', {name: 'How sorting works', exact: true});
+	// On a cold visit the guide can load before the worker finishes initializing WebAssembly.
+	await page.context().route('**/*.wasm', async route => {
+		await delay(1200);
+		await route.continue();
+	}, {times: 1});
 	await page.goto(link);
 	await lesson.getByRole('button', {name: 'Pause', exact: true}).click();
 	t.assert.strictEqual(page.url(), link);
@@ -120,6 +126,11 @@ await test('the sorting guide opens directly from documentation links', async (t
 	t.assert.ok(bounds);
 	t.assert.ok(bounds.y >= 0);
 	t.assert.ok(bounds.y + bounds.height <= page.viewportSize()!.height);
+
+	await page.context().route('**/*.wasm', async route => route.abort());
+	await page.goto(shared);
+	await lesson.getByRole('alert').waitFor();
+	t.assert.match(await lesson.getByRole('alert').innerText(), /Reload the page/u);
 });
 
 await test('the Areas editor keeps colors on shapes when reordering and exports a separate SVG', async (t: test.TestContext) => {

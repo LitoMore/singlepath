@@ -38,6 +38,7 @@ export function useConversion(settings: RequestData) {
 
 		w.addEventListener('error', event => {
 			clearTimeout(startup);
+			setReady(false);
 			setError(event.message || 'The local SVG engine could not start.');
 			setResult(undefined);
 			setLoading(false);
@@ -76,6 +77,7 @@ export function useConversion(settings: RequestData) {
 			timeout = setTimeout(() => {
 				w.terminate();
 				worker.current = null;
+				setReady(false);
 				setResult(undefined);
 				setError('Conversion timed out. Try a simpler SVG.');
 				setLoading(false);
@@ -119,7 +121,8 @@ export function useConversion(settings: RequestData) {
 	}
 
 	return {
-		requestAreas,
+		// The worker installs its message handler only after WebAssembly initializes.
+		requestAreas: ready ? requestAreas : undefined,
 		result,
 		error,
 		loading,
