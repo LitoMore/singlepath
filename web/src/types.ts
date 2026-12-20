@@ -1,3 +1,4 @@
+import type {Area} from '../../scripts/area-order.ts';
 import type {Strategy, GapMode} from '../../scripts/types.ts';
 
 export type Profile = 'generic' | 'compact' | 'simple-icons';
@@ -34,3 +35,6 @@ export type Result = {
 };
 
 export {type Strategy, type GapMode} from '../../scripts/types.ts';
+
+export type AreaRequest = {path: string; size: number; sample?: boolean};
+export type AreaResult = {parts: Area[]; samples?: Array<Array<[number, number]>>} | {error: string};

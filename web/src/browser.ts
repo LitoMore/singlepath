@@ -31,9 +31,9 @@ export function convert(xml: string, profile: Profile, options?: Options) {
 	}
 }
 
-export function splitAreas(path: string, size?: number) {
+export function splitAreas(...arguments_: Parameters<typeof split>) {
 	try {
-		return split(path, size);
+		return split(...arguments_);
 	} finally {
 		dispose();
 	}

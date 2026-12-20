@@ -12,6 +12,8 @@ node scripts/singlepath.ts validate ring.svg
 
 Read `review.png` from left to right. It shows the fitted source, the converted icon and the difference. Red marks lost coverage and blue marks added coverage. In this example, the square frame and center dot should stay separate.
 
+To recolor the frame and dot independently, open the converted SVG in the [web editor](../README.md#color-individual-areas) and choose **Areas**, or use the [`splitAreas` API](../README.md#style-disconnected-areas) from a script. The CLI produces the single-path SVG.
+
 ## Compare multicolor drafts
 
 If `inspect` exits with code 2 and lists multiple paints, compare drafts unless the treatment is already known. The same color at two opacity levels counts as two paints. Keep the exact keys in `colors`, including suffixes such as `@0.2`. The `translucent` map gives the base paint and effective opacity for each such key.

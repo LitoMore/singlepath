@@ -1,0 +1,419 @@
+.sortLesson {
+	--sortFail: #bc3d35;
+	--sortTime: 0;
+	--sortProgress: 0;
+	font-variant-numeric: tabular-nums;
+}
+[data-theme='dark'] .sortLesson {
+	--sortFail: #ff928c;
+}
+.sortTools,
+.sortControls,
+.sortPlayback,
+.sortSteps,
+.sortCaption,
+.sortStat,
+.sortExperiment label,
+.sortExperiment > div {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.sortTools {
+	margin-bottom: 14px;
+}
+.sortTools .plain,
+.sortCaption .plain {
+	font-size: 12px;
+	color: var(--accent);
+}
+.sortContent {
+	display: grid;
+	grid-template-columns: minmax(0, 1.2fr) minmax(375px, 1fr);
+	grid-template-rows: var(--lesson-height) auto;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	overflow: hidden;
+}
+.sortBoard {
+	min-height: 0;
+	background:
+		radial-gradient(var(--dot) 0.85px, transparent 1px) center/16px 16px,
+		var(--bg);
+	border-right: 1px solid var(--line);
+	display: grid;
+	place-items: center;
+}
+.sortBoard svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+	min-height: 0;
+	max-height: 100%;
+	overflow: visible;
+}
+.sortBoard text {
+	text-anchor: middle;
+	dominant-baseline: central;
+	fill: var(--ink);
+	font-weight: 650;
+	font-size: 0.85px;
+}
+.sortBoard .sortAxes text {
+	font-weight: 500;
+	fill: var(--dim);
+	font-size: 0.77px;
+}
+.sortAxes path {
+	stroke: var(--line);
+	stroke-width: 0.055;
+	fill: none;
+}
+.sortTag rect {
+	fill: var(--ink);
+}
+.sortTag text {
+	fill: var(--card);
+}
+.sortDash {
+	stroke: var(--sub);
+	stroke-dasharray: 0.25 0.3;
+	stroke-width: 0.08;
+	fill: none;
+}
+.sortShape {
+	cursor: pointer;
+	outline: none;
+}
+.sortShape:is(:hover, :focus-visible) {
+	stroke: var(--ink);
+	stroke-width: 0.16;
+	opacity: 1;
+}
+.sortPoint {
+	fill: var(--card);
+	stroke: var(--ink);
+	stroke-width: 0.1;
+}
+.sortPoint.chosen {
+	fill: var(--ink);
+	stroke: var(--card);
+	stroke-width: 0.15;
+}
+.sortNumber {
+	fill: var(--card);
+	stroke-width: 0.12;
+}
+.sortCenter {
+	fill: var(--card);
+	stroke: var(--accent);
+	stroke-width: 0.22;
+}
+.sortDraw {
+	stroke: var(--accent);
+	stroke-width: 0.13;
+	fill: none;
+	stroke-dasharray: 1 1;
+	stroke-dashoffset: max(0, 1 - var(--sortTime) * 1.4);
+}
+.sortReveal {
+	opacity: calc((var(--sortTime) - 0.54) * 4);
+}
+.sortAppear {
+	opacity: calc((var(--sortTime) - var(--start)) * 10);
+}
+.sortMove {
+	--distance: min(1, var(--sortTime) * 1.5);
+	transform: translate(
+		calc(var(--x) * var(--distance) * 1px),
+		calc(var(--y) * var(--distance) * 1px)
+	);
+}
+.sortSide {
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	padding: 0 23px;
+}
+.sortNotes {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	justify-content: safe center;
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding: 14px 0;
+}
+.sortNotes > * {
+	flex: none;
+}
+.sortCaption {
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--accent);
+}
+.sortNotes h3 {
+	margin: 7px 0 9px;
+	font-size: 21px;
+	letter-spacing: -0.5px;
+}
+.sortNotes p {
+	font-size: 13px;
+	line-height: 1.6;
+	color: var(--sub);
+	margin: 0 0 10px;
+}
+.sortNotes small {
+	margin-top: 9px;
+	line-height: 1.5;
+	color: var(--dim);
+	font-size: 12px;
+}
+.sortFormula {
+	padding: 13px 15px;
+	display: grid;
+	gap: 5px;
+	background: var(--soft);
+	color: var(--accent);
+	border-radius: 9px;
+	margin: 6px 0 11px;
+}
+.sortFormula strong {
+	font-size: 16px;
+	font-weight: 620;
+}
+.sortFormula span {
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--ink);
+}
+.sortStat {
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--sub);
+	padding: 7px 0;
+	border-bottom: 1px solid var(--line);
+}
+.sortStat strong {
+	font-weight: 600;
+	color: var(--ink);
+	text-align: right;
+}
+.sortStat [data-pass='true'] {
+	color: var(--success);
+}
+.sortStat [data-pass='false'] {
+	color: var(--sortFail);
+}
+.sortNotes .modes {
+	margin-top: 12px;
+}
+.sortNotes .modes button {
+	flex: 1;
+}
+.sortExperiment {
+	border-top: 1px solid var(--line);
+	padding: 12px 0 8px;
+	display: grid;
+	gap: 5px;
+	font-size: 12px;
+	color: var(--sub);
+}
+.sortExperiment input {
+	flex: 1;
+	min-width: 0;
+	accent-color: var(--blue);
+}
+.sortExperiment output {
+	color: var(--accent);
+	font-weight: 600;
+}
+.sortExperiment span {
+	margin-right: auto;
+}
+.sortExperiment .plain {
+	font-size: 12px;
+	border: 1px solid var(--line);
+}
+.sortSide:has(.sortExperiment) .sortNotes {
+	padding: 8px 0;
+}
+.sortSide:has(.sortExperiment) .sortFormula {
+	padding: 8px 12px;
+	margin: 3px 0 6px;
+}
+.sortSide:has(.sortExperiment) .sortStat {
+	padding: 4px 0;
+}
+.sortSide:has(.sortExperiment) h3 {
+	margin: 2px 0 5px;
+	font-size: 19px;
+}
+.sortControls {
+	grid-column: 1/-1;
+	gap: 18px;
+	border-top: 1px solid var(--line);
+	padding: 13px 17px;
+}
+.sortPlayback .btn {
+	width: 93px;
+}
+.sortControls > .btn {
+	width: 62px;
+	padding: 0;
+}
+.sortSteps {
+	flex: 1;
+}
+.sortSteps button {
+	flex: 1;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--sub);
+	padding-block: 5px;
+}
+.sortSteps button:is([aria-current], :hover) {
+	color: var(--accent);
+}
+.sortSteps span,
+.sortSteps i {
+	display: block;
+	border-radius: 4px;
+	height: 4px;
+}
+.sortSteps span {
+	background: var(--line);
+	margin-bottom: 8px;
+	overflow: hidden;
+}
+.sortSteps i {
+	background: var(--accent);
+	transform-origin: left;
+}
+.sortSteps button:not([aria-current]) i {
+	opacity: 0.48;
+}
+@media (max-width: 820px) {
+	.sortContent {
+		grid-template-columns: 1fr;
+		grid-template-rows: auto;
+	}
+	.sortBoard {
+		height: var(--lesson-board);
+		border-right: 0;
+	}
+	.sortControls {
+		grid-row: 2;
+		flex-wrap: wrap;
+		gap: 6px;
+		padding: 7px 12px;
+		border-bottom: 1px solid var(--line);
+	}
+	.sortSteps {
+		order: -1;
+		flex-basis: 100%;
+		gap: 4px;
+	}
+	.sortSteps button {
+		font-size: 11px;
+	}
+	.sortSide {
+		height: var(--lesson-notes);
+		padding: 0 14px;
+	}
+	.sortNotes {
+		padding: 9px 0 12px;
+	}
+	.sortNotes h3 {
+		margin: 2px 0 6px;
+		font-size: 18px;
+	}
+	.sortStat {
+		padding: 4px 0;
+	}
+	.sortFormula {
+		padding: 9px 12px;
+	}
+	.sortControls .btn {
+		height: 33px;
+	}
+	.sortTools {
+		gap: 4px;
+		flex-wrap: wrap;
+		margin-bottom: 8px;
+	}
+	.sortTools .modes {
+		flex: 1;
+		max-width: 400px;
+	}
+	.sortTools .modes button {
+		flex: auto;
+		white-space: nowrap;
+		padding: 6px;
+	}
+}
+@media (max-width: 540px) {
+	.sortTools .modes button {
+		padding-inline: 3px;
+		font-size: 11px;
+	}
+	.sortTools .plain {
+		padding: 0 5px;
+	}
+	.sortSteps button {
+		font-size: 10px;
+	}
+	.sortSteps button:first-child {
+		flex: 1.4;
+	}
+	.sortSteps button:nth-child(3) {
+		flex: 0.78;
+	}
+	.sortBoard .sortAxes text {
+		font-size: 1px;
+	}
+	.sortBoard text {
+		font-size: 1.05px;
+	}
+	.sortExperiment > div {
+		gap: 3px;
+	}
+	.sortExperiment .plain {
+		padding: 0 6px;
+	}
+}
+@media (max-width: 430px) {
+	.sortTools .plain span {
+		display: none;
+	}
+	.sortTools .plain {
+		justify-content: center;
+		min-width: 30px;
+	}
+	.sortTools .modes button {
+		padding: 6px 2px;
+	}
+	.sortPlayback {
+		gap: 3px;
+	}
+	.sortControls > .btn {
+		width: 53px;
+	}
+	.sortControls {
+		padding-inline: 8px;
+	}
+	.sortSteps {
+		gap: 3px;
+	}
+	.sortNotes p {
+		font-size: 12px;
+		line-height: 1.5;
+	}
+	.sortStat {
+		font-size: 12px;
+	}
+	.sortFormula span {
+		font-size: 12px;
+	}
+}

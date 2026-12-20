@@ -7,7 +7,6 @@ import {
 	useRef,
 	useMemo,
 	type CSSProperties,
-	type ReactNode,
 } from 'react';
 import {
 	ArrowUpRight,
@@ -31,13 +30,15 @@ import {
 	SlidersHorizontal,
 	Sun,
 	Upload,
-	X,
 	CircleAlert,
 	ShieldCheck,
 	CheckCircle2,
 } from 'lucide-react';
 import {cleanHeader} from '../../scripts/definitions.ts';
 import {strategies} from '../../scripts/types.ts';
+import {CodeBlock} from './code-block.tsx';
+import {Modal} from './modal.tsx';
+import {Areas} from './areas.tsx';
 import {examples} from './examples.ts';
 import type {IconSource} from './iconify.tsx';
 import {useConversion} from './use-conversion.ts';
@@ -48,6 +49,8 @@ import type {
 	Strategy,
 } from './types.ts';
 import './style.css';
+
+const SortingGuide = lazy(async () => import('./sorting-guide.tsx'));
 
 const IconifyPicker = lazy(async () => {
 	try {
@@ -62,7 +65,7 @@ function IconifyUnavailable() {
 }
 
 type DialogKind =
-	'import' | 'paste' | 'url' | 'iconify' | 'guide' | 'skill' | 'zoom' | 'checks' | 'code';
+	'import' | 'paste' | 'url' | 'iconify' | 'guide' | 'skill' | 'zoom' | 'checks' | 'code' | 'sorting';
 type Background = 'dots' | 'white' | 'dark' | 'grid';
 const labels = {
 	original: 'Original',
@@ -146,51 +149,6 @@ function GitHub() {
 	);
 }
 
-function Modal({
-	title,
-	onClose,
-	children,
-	wide = false,
-}: {
-	title: string;
-	onClose: () => void;
-	children: ReactNode;
-	wide?: boolean;
-}) {
-	const ref = useRef<HTMLDialogElement>(null);
-	useEffect(() => {
-		const d = ref.current!;
-		d.showModal();
-		d.querySelector<HTMLInputElement>('input[type=search]')?.focus();
-		return () => {
-			d.close();
-		};
-	}, []);
-	return (
-		<dialog
-			aria-label={title}
-			ref={ref}
-			className={wide ? 'wide' : ''}
-			onCancel={onClose}
-			onClick={event => {
-				if (event.target === ref.current) {
-					onClose();
-				}
-			}}
-		>
-			<div className='dialogBody'>
-				<div className='row'>
-					<h2>{title}</h2>
-					<button className='plain square' aria-label='Close' onClick={onClose}>
-						<X />
-					</button>
-				</div>
-				{children}
-			</div>
-		</dialog>
-	);
-}
-
 function SkillSnippet({
 	label,
 	text,
@@ -244,35 +202,6 @@ function SkillSnippet({
 	);
 }
 
-function tokenClass(token: string) {
-	if (token.startsWith('<') || token.endsWith('>')) {
-		return 'tag';
-	}
-
-	if (token.endsWith('=')) {
-		return 'attr';
-	}
-
-	return token.startsWith('"') ? 'value' : '';
-}
-
-function Syntax({text}: {text: string}) {
-	return (
-		<code>
-			{text
-				.split(/(<\/?[\w-]+|(?<![\w\-:])[\w\-:]+=|"[^"]*"|\/?>)/u)
-				.map((s, i) => (
-					<span
-						key={i}
-						className={tokenClass(s)}
-					>
-						{s}
-					</span>
-				))}
-		</code>
-	);
-}
-
 function App() {
 	const parameters = useMemo(() => new URLSearchParams(location.search), []);
 	const startStrategy =
@@ -302,6 +231,7 @@ function App() {
 		() => localStorage.getItem('theme') === 'dark',
 	);
 	const [codeType, setCodeType] = useState<'SVG' | 'Path data'>('SVG');
+	const [isAreasTab, setAreasTab] = useState(false);
 	const [modal, open] = useState<DialogKind | undefined>(
 		parameters.has('url') ? 'url' : undefined,
 	);
@@ -342,7 +272,7 @@ function App() {
 			clearTimeout(timer);
 		};
 	}, [notice]);
-	const {result, error, loading, clear} = useConversion(settings);
+	const {result, error, loading, clear, requestAreas} = useConversion(settings);
 	const selectedPaints =
 		cutout?.filter(paint => result?.colors.includes(paint) ?? false)
 		?? result?.cutout
@@ -440,6 +370,7 @@ function App() {
 				: undefined,
 		);
 		choose(isShared ? startStrategy : 'gap');
+		setAreasTab(false);
 		setCodeType('SVG');
 		close();
 	}
@@ -711,11 +642,7 @@ function App() {
 			</button>
 		</div>
 	);
-	const codeBlock = (
-		<pre tabIndex={0}>
-			<Syntax text={code} />
-		</pre>
-	);
+	const codeBlock = <CodeBlock text={code} />;
 	return (
 		<div
 			className='app'
@@ -1103,22 +1030,41 @@ function App() {
 								<CodeXml />
 								Output
 							</h2>
-							{active && !loading && (
-								<button
-									className={'status' + (active.warning ? ' warn' : '')}
-									onClick={() => {
-										open('checks');
-									}}
-								>
-									<CheckCircle2 size={15} />
-									{active.warning ? 'Review bounds' : 'Valid SVG'}
-									<ChevronRight size={13} />
-								</button>
+							{active && (
+								<div className='modes' role='group' aria-label='Output view'>
+									{(['SVG', 'Path data', 'Areas'] as const).map(tab => (
+										<button
+											key={tab}
+											aria-pressed={tab === (isAreasTab ? 'Areas' : codeType)}
+											onClick={() => {
+												setAreasTab(tab === 'Areas');
+												if (tab !== 'Areas') {
+													setCodeType(tab);
+												}
+											}}
+										>
+											{tab}
+										</button>
+									))}
+								</div>
 							)}
 						</div>
 						{active
 							? (
-								<>
+								<Areas
+									key={dimensions + '/' + active.path}
+									requestAreas={requestAreas}
+									showSorting={() => {
+										open('sorting');
+									}}
+									visible={isAreasTab}
+									loading={loading}
+									path={active.path}
+									svg={active.svg}
+									size={dimensions}
+									name={cleanName(file.name) + '-' + strategy}
+									notify={notify}
+								>
 									<div className='sizes'>
 										{[16, 24, 32, 64].map(n => (
 											<div key={n}>
@@ -1131,20 +1077,17 @@ function App() {
 									</div>
 									<div className='codeBox'>
 										<div className='row'>
-											<div className='tabs'>
-												{(['SVG', 'Path data'] as const).map(t => (
-													<button
-														key={t}
-														className='plain'
-														aria-pressed={t === codeType}
-														onClick={() => {
-															setCodeType(t);
-														}}
-													>
-														{t}
-													</button>
-												))}
-											</div>
+											<button
+												className={'status' + (active.warning ? ' warn' : '')}
+												disabled={loading}
+												onClick={() => {
+													open('checks');
+												}}
+											>
+												<CheckCircle2 size={15} />
+												{active.warning ? 'Review bounds' : 'Valid SVG'}
+												<ChevronRight size={13} />
+											</button>
 											<div className='group'>
 												<small>{size(code)}</small>
 												<button
@@ -1187,7 +1130,7 @@ function App() {
 											</a>
 										</div>
 									</div>
-								</>
+								</Areas>
 							)
 							: (
 								<div className='empty'>
@@ -1261,15 +1204,21 @@ function App() {
 							iconify: 'Pick from Iconify',
 							url: 'Import from URL',
 							guide: 'Quick guide',
+							sorting: 'How sorting works',
 							skill: 'Use Singlepath with an AI agent',
 							zoom: 'Compare strategies',
 							checks: 'Validation details',
 							code: codeType,
 						}[modal]
 					}
-					wide={modal === 'zoom' || modal === 'code'}
+					className={modal === 'sorting' ? 'sorting' : (modal === 'zoom' || modal === 'code' ? 'wide' : '')}
 					onClose={close}
 				>
+					{modal === 'sorting' && (
+						<Suspense fallback={<p role='status'>Loading examples…</p>}>
+							<SortingGuide requestAreas={requestAreas} />
+						</Suspense>
+					)}
 					{modal === 'iconify' && (
 						<Suspense fallback={
 							<div className='empty' role='status'>
@@ -1430,6 +1379,7 @@ function App() {
 							<p>
 								The Singlepath skill lets your AI agent convert SVGs, compare
 								monochrome versions and flag details that disappear at small sizes.
+								It can also split disconnected areas for recoloring.
 							</p>
 							<SkillSnippet
 								label='Install in your project'
@@ -1491,6 +1441,18 @@ function App() {
 								order keeps its edge and cuts the full gap into the layer below.
 								Centered takes half the width from each side. Check thin details
 								at the smallest preview size.
+							</p>
+							<h3>Color areas</h3>
+							<p>
+								In Areas, select a thumbnail or click the preview to change a fill
+								or copy a path. Auto numbers regular rings clockwise from the top
+								and reads other layouts by row. Open <strong>How sorting works</strong>{' '}
+								next to Order to see the steps.
+							</p>
+							<p>
+								Changing the order keeps colors on their shapes. Download <strong>Colored SVG</strong>{' '}
+								to save them. Paths JSON contains only the ordered path strings.
+								Shared links omit area colors and order. SVG and Path data keep the single path.
 							</p>
 							<h3>Export</h3>
 							<p>

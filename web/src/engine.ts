@@ -1,6 +1,9 @@
+import {sampleContour} from '../../scripts/winding.ts';
+import {splitGeometry} from '../../scripts/areas.ts';
 import {strategies} from '../../scripts/types.ts';
+import {dispose} from './runtime.ts';
 import {convert, inspect, loadProfile} from './browser.ts';
-import type {RequestData, Result} from './types.ts';
+import type {AreaRequest, RequestData, Result} from './types.ts';
 
 const reason = (error: unknown) =>
 	error instanceof Error ? error.message : String(error);
@@ -49,7 +52,21 @@ function paintSwatches({gradients, translucent}: ReturnType<typeof inspect>) {
 }
 
 globalThis.postMessage('ready');
-globalThis.addEventListener('message', ({data, ports}: MessageEvent<RequestData>) => {
+globalThis.addEventListener('message', ({data, ports}: MessageEvent<RequestData | AreaRequest>) => {
+	if ('path' in data) {
+		try {
+			const parts = splitGeometry(data.path, data.size);
+			const samples = data.sample === true ? parts.map(part => sampleContour(part.d)) : undefined;
+			ports[0].postMessage({parts, samples});
+		} catch (error) {
+			ports[0].postMessage({error: reason(error)});
+		} finally {
+			dispose();
+		}
+
+		return;
+	}
+
 	const {xml, profile, title, cutout, gap, gapMode, precision} = data;
 	try {
 		const source = inspect(xml);

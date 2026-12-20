@@ -1,5 +1,15 @@
-import {useState, useRef, useEffect} from 'react';
-import type {RequestData, Result} from './types.ts';
+import {
+	useState,
+	useRef,
+	useEffect,
+	useCallback,
+} from 'react';
+import type {
+	AreaRequest,
+	AreaResult,
+	RequestData,
+	Result,
+} from './types.ts';
 
 export function useConversion(settings: RequestData) {
 	const [result, setResult] = useState<Result>();
@@ -78,6 +88,24 @@ export function useConversion(settings: RequestData) {
 		};
 	}, [settings, failed, ready]);
 
+	const requestAreas = useCallback((request: AreaRequest, receive: (data: AreaResult) => void) => {
+		const channel = new MessageChannel();
+		const timeout = setTimeout(() => {
+			receive({error: 'Splitting timed out. Try a simpler SVG.'});
+		}, 20_000);
+		channel.port1.addEventListener('message', ({data}: MessageEvent<AreaResult>) => {
+			clearTimeout(timeout);
+			channel.port1.close();
+			receive(data);
+		});
+		channel.port1.start();
+		worker.current?.postMessage(request, [channel.port2]);
+		return () => {
+			clearTimeout(timeout);
+			channel.port1.close();
+		};
+	}, []);
+
 	function clear() {
 		setResult(undefined);
 		setError('');
@@ -91,6 +119,7 @@ export function useConversion(settings: RequestData) {
 	}
 
 	return {
+		requestAreas,
 		result,
 		error,
 		loading,

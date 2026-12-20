@@ -21,11 +21,13 @@ Check the result for missing edges. A faint stroke can complete a contour that t
 
 ## Compare drafts in the browser
 
-Try **Import SVG → clipped.svg** to see how a stripe follows the edge of a circular clip. Singlepath resolves local `<use>` references and clipping paths before fitting the icon. Masks, filters, complex CSS and gradients with transparent stops need review. See the [conversion checks](specification.md#conversion-and-visual-checks) for details.
+Try **Import SVG → clipped** to see how a stripe follows the edge of a circular clip. Singlepath resolves local `<use>` references and clipping paths before fitting the icon. Masks, filters, complex CSS and gradients with transparent stops need review. See the [conversion checks](specification.md#conversion-and-visual-checks) for details.
 
 - **Cutout paint** lets you toggle several swatches together. With two paints, select either swatch to switch which one becomes transparent.
-- **Gap mode** starts on **Layered**. Older shared links without a gap mode use **Centered**. Compare both on **layers.svg** and watch the lower edges of the top two shapes.
+- **Gap mode** starts on **Layered**. Older shared links without a gap mode use **Centered**. Compare both on **layers** and watch the lower edges of the top two shapes.
 - **Precision** starts on **Auto**. It tries three decimal places and increases to five if needed. Choose a number to set a fixed precision.
+
+Open **Output → Areas** to check which fills remain separate after conversion. If Union joins two shapes you want to color independently, try Gap and check the result at the intended size. [Splitting areas](specification.md#splitting-and-ordering-areas) cannot recover a boundary that Union removed.
 
 ## Review an automatic cutout
 

@@ -7,6 +7,7 @@ import type {
 } from './types.ts';
 
 export {reference} from './compare.ts';
+export type {AreaOrder} from './area-order.ts';
 export {splitAreas} from './areas.ts';
 export {inspect, Review} from './input.ts';
 export {loadProfile, validate} from './profile.ts';

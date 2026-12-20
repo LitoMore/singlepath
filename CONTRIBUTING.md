@@ -46,11 +46,13 @@ For geometry changes, compare the source and result at the intended icon size. T
 | Command | Result |
 | --- | --- |
 | `npm run build` | Build the CLI, Node.js API, declarations and standalone browser module. This also runs before npm packs the project. |
-| `npm run test:browser` | Test the built browser export in locally installed Google Chrome after `npm run build`. |
+| `npm run test:browser` | Test the built browser export and the React editor in locally installed Google Chrome after `npm run build`. |
 | `npm run build -w web` | Build the static site in `web/dist/`. |
 | `npm run preview -w web` | Serve the built site locally. |
 
 The library build embeds both WASM files in `dist/browser.js`. The site build serves them separately. When changing the browser API, check `browser.d.ts` and run the browser test. It checks conditional resolution, offline conversion, previews and splitting.
+
+The Areas editor and **How sorting works** dialog share the [ordering logic](scripts/area-order.ts). When changing it, check [the ordering rules](references/specification.md#splitting-and-ordering-areas) and [geometry tests](test/areas.test.ts). The [browser tests](test/browser.ts) also run the editor against a local Vite server and check color retention, exports and the guide’s ring and grid examples.
 
 ## Deploy to GitHub Pages
 

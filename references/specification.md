@@ -69,4 +69,26 @@ A source with multiple paints requires a strategy decision. Different opacity le
 
 The converter expands thin strokes at a larger local scale and restores their coordinates before applying the element transforms. It snaps nearly coincident edges before boolean operations. If a stroke union fails the final output checks, the converter can retry with coarser snapping. The output precision limits and silhouette tolerance stay the same on both passes.
 
-After path simplification, the Node.js and browser implementations determine contour nesting and reverse holes as needed for nonzero fill. Both APIs expose `splitAreas(d, size)`, which uses the same nesting logic on a normalized, nonzero path. It checks all parts rendered together against the input at 512 px and requests review for a difference above 0.005. Part order may change between conversions.
+### Splitting and ordering areas
+
+The Node.js and browser APIs expose `splitAreas(d, size, {order})`. Supply a normalized nonzero path and the profile's canvas size (default 24). The result is an array of path data strings. A hole stays in its enclosing path with the opposite winding. An independent island inside that hole follows its enclosing area. The splitter renders the parts together at 512 × 512 and requests review if the alpha difference from the input exceeds 0.005.
+
+Ordering applies within each group of siblings. It changes the sequence of the strings without changing their geometry. Use the returned order when assigning colors. An array index can refer to a different area after a new conversion or a change of order.
+
+#### How Auto chooses an order
+
+Both APIs and the web editor default to `auto`. The [reference implementation](../scripts/area-order.ts) uses the following heuristics. They do not affect single-path validation.
+
+1. Estimate each area's centroid by sampling each quadratic or cubic Bézier curve in 12 straight segments. Weight the triangles formed by each edge and the origin by signed area, subtracting holes. Average the centroids with equal weight to find the layout center.
+2. Measure the distance from each centroid to the layout center. Points closer than 20% of the mean distance count as central. A regular ring needs at least four outer points and at most one central point.
+3. Recompute the mean radius using only the outer points. Each radius must be within 12% of this mean. Each angular gap, including the wraparound gap, must be within 25% of `360° / outer count`.
+4. With exactly four outer points, one must be within 18° of twelve o'clock. This keeps the corners of a 2 × 2 grid in reading order.
+
+If every check passes, Auto uses `clockwise`. Otherwise it uses `reading`.
+
+#### Explicit orders
+
+- `clockwise` and `counterclockwise` skip the regularity checks. Start with the outer point nearest twelve o'clock. When points on either side differ in angular distance from the top by at most 2% of the ideal gap, prefer the right one. Follow the requested direction, then process central points in reading order. Coincident centroids fall back to reading order.
+- `reading` starts a row at the highest remaining centroid. Include points up to 40% of that area's outer contour height below the starting centroid. Keep this threshold fixed for the row. Sort the row left to right, then repeat with the remaining points.
+
+In the editor, **Areas → How sorting works** illustrates these checks on four examples. The comparison labeled **Split order** shows the internal sequence used during contour processing. It is not an API order.

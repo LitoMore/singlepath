@@ -98,7 +98,7 @@ function merge(shapes: Path2D[]) {
 }
 
 function winding(path: Path2D) {
-	return areas(new Path2D(path).simplify().toSVGString()).join('');
+	return areas(new Path2D(path).simplify().toSVGString()).map(part => part.d).join('');
 }
 
 // Walk from the top layer down. Later paint hides earlier paint even when the

@@ -1,6 +1,6 @@
 ---
 name: singlepath
-description: Convert existing SVG icons to one monochrome path, normalize bounds or audit an icon library against a profile. Use for stroke outlining, duotone and multicolor conversion, Simple Icons preparation, SVGO optimization or splitting a normalized path into recolorable areas.
+description: Convert existing SVG icons to one monochrome path, normalize bounds or audit an icon library against a profile. Use for stroke outlining, duotone and multicolor conversion, Simple Icons preparation, SVGO optimization or splitting and ordering disconnected areas for recoloring.
 license: MIT
 metadata:
   author: LitoMore
@@ -43,7 +43,13 @@ node scripts/singlepath.ts candidates source.svg --profile generic -o designs
 
 ## Optional recoloring
 
-When separate regions are requested, keep the validated SVG and derive a separate copy with the [area splitter for Node.js and browsers](references/specification.md#reference-implementation-notes). Pass the normalized path's `d` and the profile canvas size to `splitAreas(d, size)`. Each filled island retains its holes. Merged color boundaries cannot be recovered from the path. Use the original artwork if those boundaries matter.
+Keep the validated single-path SVG. If the user needs the original paint boundaries, work from the source artwork. Splitting can separate disconnected fills and preserve holes, but it cannot recover boundaries lost during conversion.
+
+For [ordered areas](references/specification.md#splitting-and-ordering-areas), import `splitAreas` from `./scripts/index.ts` in a skill checkout or `singlepath` in an installed Node.js project. Pass the normalized path's `d` and `profile.size`. The CLI has no split command.
+
+- Use `splitAreas(d, profile.size)` for automatic ordering. Regular rings start near the top and run clockwise. Other layouts follow rows.
+- For a requested direction, pass a third argument such as `{order: 'counterclockwise'}`. The other explicit choices are `clockwise` and `reading`.
+- Return the ordered path strings for JSON. For a colored copy, apply the requested fills in that order and save a separate SVG. Check the color mapping again after changing the geometry or order.
 
 ## Decisions that need a person
 

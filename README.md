@@ -6,7 +6,7 @@ Convert an SVG icon into one monochrome `<path>`. Compare the result with the or
 
 [Open Singlepath](https://litomore.github.io/singlepath/), then drop in an SVG, paste markup, import a URL or choose **Pick from Iconify** to search or browse icon sets. Local files stay in your browser. The picker contacts Iconify for searches and icons. URL imports contact the source host, and shared links include the source URL and your settings.
 
-Try **Import SVG → layers.svg**. Switch between three ways to handle color boundaries.
+Try **Import SVG → layers**. Switch between three ways to handle color boundaries.
 
 | Option | What happens to the stacked shapes |
 | --- | --- |
@@ -17,6 +17,14 @@ Try **Import SVG → layers.svg**. Switch between three ways to handle color bou
 Try **Import SVG → duotone** to see a camera with a 20% fill. Singlepath outlines its strokes automatically. **Original** preserves transparency. **Union** turns all visible paints solid. Use **Cutout** to remove the faint fill and keep the lens and outline. The CLI accepts the paint keys from `inspect`, for example `--strategy cutout --color 'currentColor@0.2'`.
 
 Check the edges at 16 px. Copy the SVG or path data to your clipboard, or download the file. See [Choosing a monochrome treatment](references/monochrome.md) for help with gradients, cutouts and gap placement.
+
+### Color individual areas
+
+Choose **Import SVG → bloom**, then open **Areas** under **Output**. **Auto** numbers the twelve petals clockwise from the top. Select a thumbnail or click a petal to change its fill or copy its path. Switching **Order** keeps each color on its shape.
+
+Open **How sorting works** next to **Order** to see why a flower follows a circle and a grid follows rows. Try **Move a dot → Check** and switch between **1.25** and **1.30** to see the decision change.
+
+Download **Colored SVG** to save your colors. **Paths JSON** contains only the ordered path strings. The **SVG** and **Path data** tabs keep the monochrome result. Shared links include conversion settings but omit area colors and order.
 
 ## Use the agent skill
 
@@ -52,15 +60,24 @@ The module initializes its embedded WebAssembly on import using top-level `await
 
 ## Style disconnected areas
 
-Both APIs can derive separate paths from a normalized icon without changing the single-path SVG. Pass the path data and the square canvas size (24 by default).
+Import `splitAreas` from `singlepath` in Node.js or `singlepath/browser` in a browser. Pass the normalized path's `d` string and the square canvas size (24 by default).
 
 ```js
 import {splitAreas} from 'singlepath';
 
-const parts = splitAreas('M0 0H10V24H0ZM14 0H24V24H14Z');
+const path = 'M14 0H24V24H14ZM0 0H10V24H0Z';
+const parts = splitAreas(path); // Left rectangle first, then right.
 ```
 
-Each string in `parts` can be drawn with its own fill. Holes stay with the surrounding shape. Keep the source artwork if you need to restore colors or boundaries lost during union.
+Both APIs and the web editor default to `auto`. To choose a direction, pass a third argument such as `splitAreas(path, 24, {order: 'counterclockwise'})`.
+
+| Order | How areas are numbered |
+| --- | --- |
+| `auto` | Clockwise for regular rings, otherwise in reading order |
+| `clockwise`, `counterclockwise` | Start nearest the top, follow the chosen direction and finish with the center |
+| `reading` | Top to bottom, left to right within a row |
+
+Each string in `parts` can be drawn with its own fill. Holes stay with the surrounding shape. Keep the source artwork if you need to restore colors or boundaries lost during union. See [how the splitter detects rings and rows](references/specification.md#splitting-and-ordering-areas).
 
 ## Adopt Singlepath in an icon library
 

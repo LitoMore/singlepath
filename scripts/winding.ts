@@ -1,4 +1,5 @@
 import {validPath, Review} from './input.ts';
+import type {Area} from './area-order.ts';
 import {containment} from './runtime.ts';
 
 type Point = [number, number];
@@ -6,13 +7,23 @@ type Segment = {start: Point; end: Point; controls: Point[]};
 
 // Skia simplifies to disjoint contours with even-odd fill. Both runtimes
 // must emit nonzero SVG, including when an island sits inside a hole.
-function contour(d: string) {
+function contour(d: string, samples?: Point[]) {
 	const segments: Segment[] = [];
 	let area = 0;
+	let momentX = 0;
+	let momentY = 0;
+	let top = Infinity;
+	let bottom = -Infinity;
 	let sample: Point = [0, 0];
 	let longest = 0;
 	function edge(a: Point, b: Point) {
-		area += (a[0] * b[1]) - (a[1] * b[0]);
+		samples?.push(a);
+		const cross = (a[0] * b[1]) - (a[1] * b[0]);
+		area += cross;
+		momentX += (a[0] + b[0]) * cross;
+		momentY += (a[1] + b[1]) * cross;
+		top = Math.min(top, a[1]);
+		bottom = Math.max(bottom, a[1]);
 		const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
 		if (length <= longest) {
 			return;
@@ -39,7 +50,7 @@ function contour(d: string) {
 		}
 
 		segments.push({start, end, controls});
-		// Sample curves only to determine nesting and orientation. The
+		// Sample curves for nesting, orientation and centroids. The
 		// exported contours keep the original control points.
 		const steps = controls.length > 0 ? 12 : 1;
 		let previous = start;
@@ -74,14 +85,28 @@ function contour(d: string) {
 	}
 
 	return {
-		area, d, sample, reverse,
+		area, d, sample, reverse, momentX, momentY, height: bottom - top,
 	};
 }
 
-export function areas(d: string) {
+// The interactive examples use the same edges as the centroid calculation.
+export function sampleContour(d: string) {
+	const points: Point[] = [];
+	contour(d, points);
+	const [x, y] = points.at(-1)!;
+	if (x === points[0][0] && y === points[0][1]) {
+		points.pop();
+	}
+
+	return points;
+}
+
+export function areas(d: string): Area[] {
 	const parts = d.match(/M[^M]+/gu) ?? [];
 	if (parts.length < 2) {
-		return parts;
+		return parts.map(data => ({
+			d: data, id: 0, x: 0, y: 0, height: 0,
+		}));
 	}
 
 	const contains = containment();
@@ -89,8 +114,8 @@ export function areas(d: string) {
 		.toSorted((a, b) => Math.abs(b.area) - Math.abs(a.area));
 	// Larger contours precede their children. Each hole belongs to its
 	// nearest outer contour, while each nested island starts a new area.
-	const result = [];
-	const owners: Array<number | undefined> = [];
+	const result: Array<Area & {weight: number}> = [];
+	const owners: Array<{id: number; hole: boolean}> = [];
 	for (const [index, current] of contours.entries()) {
 		let parent = index - 1;
 		while (parent >= 0 && !contours[parent].inside(...current.sample)) {
@@ -98,13 +123,32 @@ export function areas(d: string) {
 		}
 
 		const owner = owners[parent];
-		const data = (owner === undefined) === (current.area > 0) ? current.d : current.reverse();
-		if (owner === undefined) {
-			owners[index] = result.length;
-			result.push(data);
-		} else {
-			result[owner] += data;
+		const isHole = owner !== undefined && !owner.hole;
+		const isForward = isHole !== (current.area > 0);
+		const id = isHole ? owner.id : result.length;
+		owners.push({id, hole: isHole});
+		if (!isHole) {
+			result.push({
+				id, parent: owner?.id, d: '', x: 0, y: 0, weight: 0, height: current.height,
+			});
 		}
+
+		// Subtract the moments of holes regardless of their incoming winding.
+		const part = result[id];
+		const sign = isForward ? 1 : -1;
+		part.d += isForward ? current.d : current.reverse();
+		part.weight += current.area * sign;
+		part.x += current.momentX * sign;
+		part.y += current.momentY * sign;
+	}
+
+	for (const part of result) {
+		if (!part.weight) {
+			continue;
+		}
+
+		part.x /= 3 * part.weight;
+		part.y /= 3 * part.weight;
 	}
 
 	return result;

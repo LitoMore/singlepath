@@ -1,4 +1,4 @@
 interface:
   display_name: "Singlepath"
-  short_description: "Convert and check single-path SVG icons"
+  short_description: "Convert and check SVG icons or split areas for recoloring"
   default_prompt: "Use $singlepath to convert this SVG into one monochrome path and show me the visual differences."

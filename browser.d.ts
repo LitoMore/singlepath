@@ -2,7 +2,7 @@ import type {convert as normalize, Profile} from './dist/index.js';
 
 export {
 	inspect, Review, reference, splitAreas, validate,
-	type GapMode, type Options, type Profile, type Source, type Strategy,
+	type AreaOrder, type GapMode, type Options, type Profile, type Source, type Strategy,
 } from './dist/index.js';
 
 export function loadProfile(name?: 'generic' | 'compact' | 'simple-icons'): Profile;
