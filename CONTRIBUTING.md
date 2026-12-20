@@ -52,7 +52,7 @@ For geometry changes, compare the source and result at the intended icon size. T
 
 The library build embeds both WASM files in `dist/browser.js`. The site build serves them separately. When changing the browser API, check `browser.d.ts` and run the browser test. It checks conditional resolution, offline conversion, previews and splitting.
 
-The Areas editor and **How sorting works** dialog share the [ordering logic](scripts/area-order.ts). When changing it, check [the ordering rules](references/specification.md#splitting-and-ordering-areas) and [geometry tests](test/areas.test.ts). The [browser tests](test/browser.ts) also run the editor against a local Vite server and check color retention, exports and the guide’s ring and grid examples.
+The Areas editor and **How sorting works** dialog share the [ordering logic](scripts/area-order.ts). When changing it, check [the formulas and examples](references/area-order.md) and [geometry tests](test/areas.test.ts). The [browser tests](test/browser.ts) also run the editor against a local Vite server and check color retention, exports and the guide’s ring and grid examples.
 
 ## Deploy to GitHub Pages
 

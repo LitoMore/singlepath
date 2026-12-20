@@ -77,18 +77,11 @@ Ordering applies within each group of siblings. It changes the sequence of the s
 
 #### How Auto chooses an order
 
-Both APIs and the web editor default to `auto`. The [reference implementation](../scripts/area-order.ts) uses the following heuristics. They do not affect single-path validation.
+The Node.js API, browser API and web editor default to `auto`. Regular rings start near twelve o’clock and run clockwise, with any central area last. Other groups follow reading order. A four-point alignment check distinguishes a ring from the corners of a grid.
 
-1. Estimate each area's centroid by sampling each quadratic or cubic Bézier curve in 12 straight segments. Weight the triangles formed by each edge and the origin by signed area, subtracting holes. Average the centroids with equal weight to find the layout center.
-2. Measure the distance from each centroid to the layout center. Points closer than 20% of the mean distance count as central. A regular ring needs at least four outer points and at most one central point.
-3. Recompute the mean radius using only the outer points. Each radius must be within 12% of this mean. Each angular gap, including the wraparound gap, must be within 25% of `360° / outer count`.
-4. With exactly four outer points, one must be within 18° of twelve o'clock. This keeps the corners of a 2 × 2 grid in reading order.
-
-If every check passes, Auto uses `clockwise`. Otherwise it uses `reading`.
+See [How Singlepath orders areas](area-order.md) for the centroid formula, ring tests, tolerances and worked examples. These heuristics affect presentation only. In the editor, open **Areas → How sorting works** to explore the same calculations.
 
 #### Explicit orders
 
-- `clockwise` and `counterclockwise` skip the regularity checks. Start with the outer point nearest twelve o'clock. When points on either side differ in angular distance from the top by at most 2% of the ideal gap, prefer the right one. Follow the requested direction, then process central points in reading order. Coincident centroids fall back to reading order.
-- `reading` starts a row at the highest remaining centroid. Include points up to 40% of that area's outer contour height below the starting centroid. Keep this threshold fixed for the row. Sort the row left to right, then repeat with the remaining points.
-
-In the editor, **Areas → How sorting works** illustrates these checks on four examples. The comparison labeled **Split order** shows the internal sequence used during contour processing. It is not an API order.
+- `clockwise` and `counterclockwise` skip the regularity checks and follow the requested direction around the group center.
+- `reading` groups nearby areas into rows from top to bottom and reads each row from left to right.

@@ -77,7 +77,7 @@ Both APIs and the web editor default to `auto`. To choose a direction, pass a th
 | `clockwise`, `counterclockwise` | Start nearest the top, follow the chosen direction and finish with the center |
 | `reading` | Top to bottom, left to right within a row |
 
-Each string in `parts` can be drawn with its own fill. Holes stay with the surrounding shape. Keep the source artwork if you need to restore colors or boundaries lost during union. See [how the splitter detects rings and rows](references/specification.md#splitting-and-ordering-areas).
+Each string in `parts` can be drawn with its own fill. Holes stay with the surrounding shape. Keep the source artwork if you need to restore colors or boundaries lost during union. See [How Singlepath orders areas](references/area-order.md) for the formulas and worked examples.
 
 ## Adopt Singlepath in an icon library
 
