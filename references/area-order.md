@@ -67,7 +67,7 @@ r_j = \sqrt{(x_j-C_x)^2 + (y_j-C_y)^2}
 \bar r_{\mathrm{all}} = \frac{1}{n}\sum_j r_j.
 $$
 
-Classify a point as central if $r_j < 0.20\,\bar r_{\mathrm{all}}$. Equality puts it on the outside. If all points coincide, use reading order. Otherwise, keep $C$ fixed and recompute the mean radius using only the $m$ outer points.
+Classify a point as central if $r_j < 0.20 \cdot \bar r_{\mathrm{all}}$. Equality puts it on the outside. If all points coincide, use reading order. Otherwise, keep $C$ fixed and recompute the mean radius using only the $m$ outer points.
 
 $$
 R = \frac{1}{m}\sum_{j\ \mathrm{outer}} r_j.
@@ -80,10 +80,10 @@ $$
 SVG coordinates increase rightward and downward. Take the rightward component as the first argument to **atan2** and the upward component as the second. This places zero at the top, with angles increasing clockwise.
 
 $$
-\theta_j = \operatorname{atan2}(x_j-C_x,\ C_y-y_j).
+\theta_j = \mathrm{atan2}(x_j-C_x,\ C_y-y_j).
 $$
 
-The implementation uses radians. Multiply by $180/\pi$ for degrees. For display, add 360° to negative values. The second petal gives $\operatorname{atan2}(4.105,7.110)\approx 30^\circ$.
+The implementation uses radians. Multiply by $180/\pi$ for degrees. For display, add 360° to negative values. The second petal gives $\mathrm{atan2}(4.105,7.110)\approx 30^\circ$.
 
 Sort outer points by increasing angle, breaking exact angle ties by increasing radius. Include the gap from the last point back to the first by extending the sequence one turn.
 
@@ -137,12 +137,12 @@ At 1.30 the top dot gives $|6.8623/7.8383-1|\approx 0.1245$. Only the radius err
 
 ## 6. Order the areas
 
-**Clockwise and counterclockwise.** Use the signed angles from **atan2** to find the smallest absolute angle $a$. Among points with $|\theta_i| \le a + 0.02\,\delta$, take the last in ascending angle order. This favors the right side of twelve o’clock in a near tie. For Bloom the tolerance is 0.6°. Follow the requested direction, wrap around once, then append central points in reading order. Explicit circular orders skip the regularity checks in step 5.
+**Clockwise and counterclockwise.** Use the signed angles from **atan2** to find the smallest absolute angle $a$. Among points with $|\theta_i| \le a + 0.02 \cdot \delta$, take the last in ascending angle order. This favors the right side of twelve o’clock in a near tie. For Bloom the tolerance is 0.6°. Follow the requested direction, wrap around once, then append central points in reading order. Explicit circular orders skip the regularity checks in step 5.
 
 **Reading order.** Sort by increasing $y$, breaking ties by $x$. The highest remaining centroid anchors a row. Let $h$ be the height of its sampled outer contour. Include every subsequent centroid satisfying
 
 $$
-y_j - y_{\mathrm{anchor}} \le 0.40\,h.
+y_j - y_{\mathrm{anchor}} \le 0.40 \cdot h.
 $$
 
 Sort that row by $x$, then $y$, then internal area ID. Repeat with the remaining points. The anchor stays fixed. If the anchor has height 5 and the centroid y-coordinates are 4, 6 and 8, the first row ends at 6. Comparing each point only to its immediate predecessor would incorrectly chain all three into one row.
