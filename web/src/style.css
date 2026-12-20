@@ -211,6 +211,10 @@ footer span,
 .head {
 	padding: 36px 0 30px;
 }
+.actions {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
 .head p {
 	margin-top: 5px;
 }
@@ -531,6 +535,7 @@ button.panel:not(:disabled):hover {
 select,
 textarea,
 input[type='text'],
+input[type='search'],
 input[type='url'] {
 	width: 100%;
 	border: 1px solid var(--line);
@@ -980,7 +985,7 @@ form .primary {
 		width: 100%;
 	}
 	.actions .btn {
-		flex: 1;
+		flex: 1 0 auto;
 	}
 	.stage {
 		height: clamp(110px, 30vw, 180px);
@@ -1079,6 +1084,15 @@ form .primary {
 	.viewTools .sep,
 	.filebar .file > svg {
 		display: none;
+	}
+}
+@media (max-width: 520px) {
+	.actions {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+	}
+	.actions .btn:first-child {
+		grid-column: 1 / -1;
 	}
 }
 @media (max-width: 480px) {
@@ -1208,8 +1222,9 @@ form .primary {
 	}
 	.head > div:first-child {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 12px;
+		gap: 3px 12px;
 	}
 	.head h1 {
 		font-size: 26px;

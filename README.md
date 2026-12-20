@@ -4,7 +4,7 @@ Convert an SVG icon into one monochrome `<path>`. Compare the result with the or
 
 ## Try it in the browser
 
-[Open Singlepath](https://litomore.github.io/singlepath/), then drop in an SVG, paste markup or import a URL. Files stay in your browser. URL imports contact the source host, and shared links include the source URL and your settings.
+[Open Singlepath](https://litomore.github.io/singlepath/), then drop in an SVG, paste markup, import a URL or choose **Pick from Iconify** to search or browse icon sets. Local files stay in your browser. The picker contacts Iconify for searches and icons. URL imports contact the source host, and shared links include the source URL and your settings.
 
 Try **Import SVG → layers.svg**. Switch between three ways to handle color boundaries.
 

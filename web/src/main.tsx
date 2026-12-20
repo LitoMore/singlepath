@@ -1,5 +1,7 @@
 import {createRoot} from 'react-dom/client';
 import {
+	lazy,
+	Suspense,
 	useState,
 	useEffect,
 	useRef,
@@ -37,6 +39,7 @@ import {
 import {cleanHeader} from '../../scripts/definitions.ts';
 import {strategies} from '../../scripts/types.ts';
 import {examples} from './examples.ts';
+import type {IconSource} from './iconify.tsx';
 import {useConversion} from './use-conversion.ts';
 import type {
 	GapMode,
@@ -46,8 +49,20 @@ import type {
 } from './types.ts';
 import './style.css';
 
+const IconifyPicker = lazy(async () => {
+	try {
+		return await import('./iconify.tsx');
+	} catch {
+		return {default: IconifyUnavailable};
+	}
+});
+
+function IconifyUnavailable() {
+	return <p role='alert'>Could not load the Iconify picker. Reload the page to try again.</p>;
+}
+
 type DialogKind =
-	'import' | 'paste' | 'url' | 'guide' | 'skill' | 'zoom' | 'checks' | 'code';
+	'import' | 'paste' | 'url' | 'iconify' | 'guide' | 'skill' | 'zoom' | 'checks' | 'code';
 type Background = 'dots' | 'white' | 'dark' | 'grid';
 const labels = {
 	original: 'Original',
@@ -108,6 +123,15 @@ function Icon({
 	);
 }
 
+function IconifyLogo() {
+	// Simple Icons, https://api.iconify.design/simple-icons/iconify.svg
+	return (
+		<svg width='17' height='17' fill='currentColor' viewBox='0 0 24 24' aria-hidden>
+			<path d='M2.857 19.429V9.642q.35-.089.67-.295l1.616-1.045v9.984h4.571v2.285H4c-.63 0-1.143-.512-1.143-1.142m7.429-8.572a1.715 1.715 0 1 1 3.43.001a1.715 1.715 0 0 1-3.43 0m-5.143-8V1.143a1.143 1.143 0 0 1 2.286 0v.235zm9.143 15.429h4.571V8.302l1.616 1.045q.32.206.67.295v9.787c0 .63-.512 1.143-1.143 1.143h-5.714Zm-.004-17.028l8.053 5.211a1.144 1.144 0 0 1-1.242 1.919l-8.041-5.203l.19-.123a2.28 2.28 0 0 0 1.04-1.804M11.38.183a1.144 1.144 0 0 1 1.242 1.92L2.907 8.387a1.144 1.144 0 0 1-1.242-1.919Zm2.6 22.103H22c.473 0 .857.384.857.857A.86.86 0 0 1 22 24H2a.86.86 0 0 1-.857-.857c0-.473.384-.857.857-.857h8.02a2.286 2.286 0 0 0 3.96 0m-.836-8.81v7.667a1.143 1.143 0 0 1-2.286 0v-7.667a2.85 2.85 0 0 0 1.143.238c.406 0 .793-.085 1.143-.238' />
+		</svg>
+	);
+}
+
 function GitHub() {
 	return (
 		<svg
@@ -137,6 +161,7 @@ function Modal({
 	useEffect(() => {
 		const d = ref.current!;
 		d.showModal();
+		d.querySelector<HTMLInputElement>('input[type=search]')?.focus();
 		return () => {
 			d.close();
 		};
@@ -280,6 +305,7 @@ function App() {
 	const [modal, open] = useState<DialogKind | undefined>(
 		parameters.has('url') ? 'url' : undefined,
 	);
+	const [iconSet, setIconSet] = useState('');
 	const [entry, setEntry] = useState(parameters.get('url') ?? '');
 	const [importError, setImportError] = useState('');
 	const [fetching, setFetching] = useState(false);
@@ -383,7 +409,8 @@ function App() {
 		}
 
 		const label = doc.querySelector('title')?.textContent?.trim() ?? '';
-		if (url && parameters.get('url') === entry) {
+		const isShared = Boolean(url) && modal === 'url' && parameters.get('url') === entry;
+		if (isShared) {
 			const target = parameters.get('profile');
 			if (target && Object.hasOwn(profiles, target)) {
 				setProfile(target as Profile);
@@ -406,18 +433,13 @@ function App() {
 			url,
 		});
 		clear();
-		const sharedColors =
-			url && parameters.get('url') === entry ? parameters.getAll('color') : [];
+		const sharedColors = isShared ? parameters.getAll('color') : [];
 		setCutout(
 			sharedColors.length > 0
 				? [...new Set(sharedColors.filter(Boolean))]
 				: undefined,
 		);
-		choose(
-			modal === 'url' && parameters.get('url') === entry
-				? startStrategy
-				: 'gap',
-		);
+		choose(isShared ? startStrategy : 'gap');
 		setCodeType('SVG');
 		close();
 	}
@@ -441,10 +463,23 @@ function App() {
 		}
 	}
 
-	async function submit() {
+	async function submit(icon?: IconSource) {
+		const controller = new AbortController();
+		request.current = controller;
+		setImportError('');
 		try {
 			if (modal === 'paste') {
 				load(entry.trim(), 'pasted.svg');
+				return;
+			}
+
+			setFetching(true);
+			if (icon) {
+				const source = await icon;
+				if (!controller.signal.aborted) {
+					load(source.xml, source.name, source.url);
+				}
+
 				return;
 			}
 
@@ -453,9 +488,6 @@ function App() {
 				throw new Error('Use a public HTTP or HTTPS URL.');
 			}
 
-			const controller = new AbortController();
-			request.current = controller;
-			setFetching(true);
 			const response = await fetch(url, {
 				credentials: 'omit',
 				referrerPolicy: 'no-referrer',
@@ -475,17 +507,21 @@ function App() {
 				load(xml, name, url.href);
 			}
 		} catch (error_) {
-			if (error_ instanceof Error && error_.name === 'AbortError') {
+			if (controller.signal.aborted) {
 				return;
 			}
 
 			problem(
-				error_ instanceof TypeError
-					? 'Could not read this URL. Check the address or paste the SVG if the host blocks cross-origin requests.'
-					: error_,
+				modal === 'iconify'
+					? 'Could not load this icon from Iconify. Try again or choose another icon.'
+					: (error_ instanceof TypeError
+						? 'Could not read this URL. Check the address or paste the SVG if the host blocks cross-origin requests.'
+						: error_),
 			);
 		} finally {
-			setFetching(false);
+			if (request.current === controller) {
+				setFetching(false);
+			}
 		}
 	}
 
@@ -765,6 +801,16 @@ function App() {
 						<p>Convert an SVG icon to a single monochrome path.</p>
 					</div>
 					<div className='group actions'>
+						<button
+							className='btn'
+							aria-haspopup='dialog'
+							onClick={() => {
+								showInput('iconify');
+							}}
+						>
+							<IconifyLogo />
+							Pick from Iconify
+						</button>
 						<button
 							className='btn'
 							onClick={() => {
@@ -1212,6 +1258,7 @@ function App() {
 						{
 							import: 'Import SVG',
 							paste: 'Paste SVG',
+							iconify: 'Pick from Iconify',
 							url: 'Import from URL',
 							guide: 'Quick guide',
 							skill: 'Use Singlepath with an AI agent',
@@ -1223,6 +1270,23 @@ function App() {
 					wide={modal === 'zoom' || modal === 'code'}
 					onClose={close}
 				>
+					{modal === 'iconify' && (
+						<Suspense fallback={
+							<div className='empty' role='status'>
+								<LoaderCircle className='spin' />
+								Loading Iconify…
+							</div>
+						}>
+							<IconifyPicker
+								prefix={iconSet}
+								onPrefixChange={setIconSet}
+								fetching={fetching}
+								onPick={source => {
+									void submit(source);
+								}}
+							/>
+						</Suspense>
+					)}
 					{['import', 'paste', 'url'].includes(modal) && (
 						<>
 							<div className='tabs inputTabs'>
@@ -1307,12 +1371,12 @@ function App() {
 										</button>
 									</form>
 								)}
-							{importError && (
-								<p className='error' role='alert'>
-									{importError}
-								</p>
-							)}
 						</>
+					)}
+					{importError && (
+						<p className='error' role='alert'>
+							{importError}
+						</p>
 					)}
 					{modal === 'zoom' && panels(true)}
 					{modal === 'code' && (
@@ -1394,7 +1458,7 @@ function App() {
 					{modal === 'guide' && (
 						<div className='prose'>
 							<p>
-								Drag in an SVG, paste its markup, or load a public SVG URL. Use
+								Pick an icon from Iconify, drag in an SVG, paste its markup, or load a public SVG URL. Use
 								static paths and shapes with solid colors or opaque gradients.
 								Supported strokes are outlined automatically.
 								Zero opacity is invisible. Different opacity levels are separate
