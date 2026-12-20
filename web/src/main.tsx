@@ -6,7 +6,9 @@ import {
 	useEffect,
 	useRef,
 	useMemo,
+	useCallback,
 	type CSSProperties,
+	type RefCallback,
 } from 'react';
 import {
 	ArrowUpRight,
@@ -37,6 +39,8 @@ import {
 import {cleanHeader} from '../../scripts/definitions.ts';
 import {strategies} from '../../scripts/types.ts';
 import {CodeBlock} from './code-block.tsx';
+import {CopyGuideLink, copyLink} from './copy-link.tsx';
+import {useNotice} from './use-notice.ts';
 import {Modal} from './modal.tsx';
 import {Areas} from './areas.tsx';
 import {examples} from './examples.ts';
@@ -51,6 +55,7 @@ import type {
 import './style.css';
 
 const SortingGuide = lazy(async () => import('./sorting-guide.tsx'));
+const sortingHash = '#how-sorting-works';
 
 const IconifyPicker = lazy(async () => {
 	try {
@@ -204,8 +209,7 @@ function SkillSnippet({
 
 function App() {
 	const parameters = useMemo(() => new URLSearchParams(location.search), []);
-	const startStrategy =
-		strategies.find(s => s === parameters.get('strategy')) ?? 'gap';
+	const startStrategy = strategies.find(s => s === parameters.get('strategy')) ?? 'gap';
 	const [file, setFile] = useState({
 		name: first,
 		xml: examples[first],
@@ -216,9 +220,7 @@ function App() {
 	const [title, setTitle] = useState('');
 	const [precision, setPrecision] = useState(0);
 	const [cutout, setCutout] = useState<string[]>();
-	const [gap, setGap] = useState(
-		Math.min(3, Math.max(0.1, Number(parameters.get('gap')) || 0.5)),
-	);
+	const [gap, setGap] = useState(Math.min(3, Math.max(0.1, Number(parameters.get('gap')) || 0.5)));
 	const [gapMode, setGapMode] = useState<GapMode>(
 		parameters.get('gapMode') === 'centered'
 		|| (!parameters.has('gapMode') && parameters.has('url'))
@@ -231,16 +233,25 @@ function App() {
 		() => localStorage.getItem('theme') === 'dark',
 	);
 	const [codeType, setCodeType] = useState<'SVG' | 'Path data'>('SVG');
-	const [isAreasTab, setAreasTab] = useState(false);
-	const [modal, open] = useState<DialogKind | undefined>(
-		parameters.has('url') ? 'url' : undefined,
-	);
+	const isSortingLink = location.hash === sortingHash;
+	const [modal, open] = useState<DialogKind | undefined>(parameters.has('url') ? 'url' : (isSortingLink ? 'sorting' : undefined));
+	const [isAreasTab, setAreasTab] = useState(modal === 'sorting');
+	const pendingGuideFocus = useRef(false);
+	const focusGuide = useCallback<RefCallback<HTMLButtonElement>>(button => {
+		if (!button || !pendingGuideFocus.current) {
+			return;
+		}
+
+		pendingGuideFocus.current = false;
+		button.focus({preventScroll: true});
+		button.scrollIntoView({block: 'center'});
+	}, []);
 	const [iconSet, setIconSet] = useState('');
 	const [entry, setEntry] = useState(parameters.get('url') ?? '');
 	const [importError, setImportError] = useState('');
 	const [fetching, setFetching] = useState(false);
 	const [drag, setDrag] = useState(false);
-	const [notice, notify] = useState('');
+	const [notice, notify] = useNotice();
 	const picker = useRef<HTMLInputElement>(null);
 
 	const request = useRef<AbortController>(null);
@@ -260,18 +271,6 @@ function App() {
 		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 		localStorage.setItem('theme', dark ? 'dark' : 'light');
 	}, [dark]);
-	useEffect(() => {
-		if (!notice) {
-			return;
-		}
-
-		const timer = setTimeout(() => {
-			notify('');
-		}, 2200);
-		return () => {
-			clearTimeout(timer);
-		};
-	}, [notice]);
 	const {result, error, loading, clear, requestAreas} = useConversion(settings);
 	const selectedPaints =
 		cutout?.filter(paint => result?.colors.includes(paint) ?? false)
@@ -291,7 +290,28 @@ function App() {
 	const active = isTitleMissing ? undefined : result?.variants[strategy];
 	const code = (codeType === 'SVG' ? active?.svg : active?.path) ?? '';
 	const dimensions = profile === 'compact' ? 16 : 24;
+	useEffect(() => {
+		function followHash(event: HashChangeEvent) {
+			if (!modal && location.hash === sortingHash) {
+				setAreasTab(true);
+				open('sorting');
+			} else if (modal === 'sorting' && new URL(event.oldURL).hash === sortingHash) {
+				pendingGuideFocus.current = true;
+				open(undefined);
+			}
+		}
+
+		globalThis.addEventListener('hashchange', followHash);
+		return () => {
+			globalThis.removeEventListener('hashchange', followHash);
+		};
+	}, [modal]);
 	const close = () => {
+		if (modal === 'sorting' && location.hash === sortingHash) {
+			history.replaceState(history.state, '', location.pathname + location.search);
+			pendingGuideFocus.current = true;
+		}
+
 		request.current?.abort();
 		open(undefined);
 		setImportError('');
@@ -503,13 +523,7 @@ function App() {
 			url.searchParams.append('color', paint);
 		}
 
-		try {
-			await navigator.clipboard.writeText(url.href);
-			notify('Link copied');
-		} catch {
-			// eslint-disable-next-line no-alert -- Offer manual copying when clipboard access is denied.
-			globalThis.prompt('Copy link', url.href);
-		}
+		await copyLink(url, notify);
 	}
 
 	async function copy() {
@@ -1054,6 +1068,7 @@ function App() {
 								<Areas
 									key={dimensions + '/' + active.path}
 									requestAreas={requestAreas}
+									guideRef={modal ? undefined : focusGuide}
 									showSorting={() => {
 										open('sorting');
 									}}
@@ -1197,6 +1212,7 @@ function App() {
 			)}
 			{modal && (
 				<Modal
+					action={modal === 'sorting' && <CopyGuideLink hash={sortingHash} />}
 					title={
 						{
 							import: 'Import SVG',
@@ -1216,7 +1232,7 @@ function App() {
 				>
 					{modal === 'sorting' && (
 						<Suspense fallback={<p role='status'>Loading examples…</p>}>
-							<SortingGuide requestAreas={requestAreas} />
+							<SortingGuide requestAreas={requestAreas} shouldAutoPlay={isSortingLink} />
 						</Suspense>
 					)}
 					{modal === 'iconify' && (

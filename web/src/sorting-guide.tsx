@@ -27,15 +27,21 @@ import {SortingNotes, MathNotes} from './sorting-notes.tsx';
 import {SortingDiagram} from './sorting-diagram.tsx';
 import './sorting-guide.css';
 
-type Props = {requestAreas: ReturnType<typeof useConversion>['requestAreas']};
+type Props = {
+	requestAreas: ReturnType<typeof useConversion>['requestAreas'];
+	shouldAutoPlay: boolean;
+};
 
 const speeds = [1, 1.5, 2, 0.75];
 const last = steps.length - 1;
+const reducedMotion = globalThis.matchMedia('(prefers-reduced-motion: reduce)');
 
-function usePlayback() {
+function usePlayback(shouldAutoPlay: boolean) {
 	const [index, setIndex] = useState(0);
 	const [speed, setSpeed] = useState(1);
-	const [mode, setMode] = useState<'play' | 'step' | 'pause' | 'done'>('step');
+	const [mode, setMode] = useState<'play' | 'step' | 'pause' | 'done'>(
+		shouldAutoPlay && !reducedMotion.matches ? 'play' : 'step',
+	);
 	const root = useRef<HTMLDivElement>(null);
 	const progress = useRef(0);
 	const [run, restart] = useState(0);
@@ -69,7 +75,7 @@ function usePlayback() {
 		}
 
 		const element = root.current!;
-		const isReduce = globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const isReduce = reducedMotion.matches;
 		const duration = isPlaying ? 7400 : (index === last ? 3400 : 2000);
 		const animation = index === last ? 3400 : 2000;
 		let previous = performance.now();
@@ -112,13 +118,13 @@ function usePlayback() {
 	};
 }
 
-function Lesson({examples}: {examples: Record<Layout, Example>}) {
+function Lesson({examples, shouldAutoPlay}: {examples: Record<Layout, Example>; shouldAutoPlay: boolean}) {
 	const [layout, setLayout] = useState<Layout>('bloom');
 	const [offset, setOffset] = useState(2);
 	const [selection, select] = useState<number>();
 	const [raw, compare] = useState(false);
 	const [math, showMath] = useState(false);
-	const {root, index, playing, go, finish, toggle, speed, cycle} = usePlayback();
+	const {root, index, playing, go, finish, toggle, speed, cycle} = usePlayback(shouldAutoPlay);
 	const step = steps[index];
 	const isMove = layout === 'offset';
 	const data = measureExample(examples[layout], isMove ? offset : undefined, selection);
@@ -322,7 +328,7 @@ function Lesson({examples}: {examples: Record<Layout, Example>}) {
 	);
 }
 
-export default function SortingGuide({requestAreas}: Props) {
+export default function SortingGuide({requestAreas, shouldAutoPlay}: Props) {
 	const [examples, setExamples] = useState<Record<Layout, Example>>();
 	const [error, fail] = useState('');
 	useEffect(() => {
@@ -351,5 +357,5 @@ export default function SortingGuide({requestAreas}: Props) {
 		return <p role='alert'>{error}</p>;
 	}
 
-	return examples ? <Lesson examples={examples} /> : <p role='status'>Loading examples…</p>;
+	return examples ? <Lesson examples={examples} shouldAutoPlay={shouldAutoPlay} /> : <p role='status'>Loading examples…</p>;
 }

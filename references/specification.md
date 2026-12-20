@@ -79,7 +79,7 @@ Ordering applies within each group of siblings. It changes the sequence of the s
 
 The Node.js API, browser API and web editor default to `auto`. Regular rings start near twelve o’clock and run clockwise, with any central area last. Other groups follow reading order. A four-point alignment check distinguishes a ring from the corners of a grid.
 
-See [How Singlepath orders areas](area-order.md) for the centroid formula, ring tests, tolerances and worked examples. These heuristics affect presentation only. In the editor, open **Areas → How sorting works** to explore the same calculations.
+See [How Singlepath orders areas](area-order.md) for the centroid formula, ring tests, tolerances and worked examples. These heuristics affect presentation only. Open [How sorting works](https://litomore.github.io/singlepath/#how-sorting-works) to explore the same calculations in the editor.
 
 #### Explicit orders
 

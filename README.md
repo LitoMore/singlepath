@@ -22,7 +22,7 @@ Check the edges at 16 px. Copy the SVG or path data to your clipboard, or downlo
 
 Choose **Import SVG → bloom**, then open **Areas** under **Output**. **Auto** numbers the twelve petals clockwise from the top. Select a thumbnail or click a petal to change its fill or copy its path. Switching **Order** keeps each color on its shape.
 
-Open **How sorting works** next to **Order** to see why a flower follows a circle and a grid follows rows. Try **Move a dot → Check** and switch between **1.25** and **1.30** to see the decision change.
+Watch [How sorting works](https://litomore.github.io/singlepath/#how-sorting-works) to see why Singlepath numbers petals clockwise and squares by row. Try **Move a dot → Check** and switch between **1.25** and **1.30** to see the decision change.
 
 Download **Colored SVG** to save your colors. **Paths JSON** contains only the ordered path strings. The **SVG** and **Path data** tabs keep the monochrome result. Shared links include conversion settings but omit area colors and order.
 

@@ -3,11 +3,13 @@ import {X} from 'lucide-react';
 
 export function Modal({
 	title,
+	action,
 	onClose,
 	children,
 	className = '',
 }: {
 	title: string;
+	action?: ReactNode;
 	onClose: () => void;
 	children: ReactNode;
 	className?: string;
@@ -36,9 +38,12 @@ export function Modal({
 			<div className='dialogBody'>
 				<div className='row'>
 					<h2>{title}</h2>
-					<button className='plain square' aria-label='Close' onClick={onClose}>
-						<X />
-					</button>
+					<div className='group'>
+						{action}
+						<button className='plain square' aria-label='Close' onClick={onClose}>
+							<X />
+						</button>
+					</div>
 				</div>
 				{children}
 			</div>

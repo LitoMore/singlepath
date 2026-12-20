@@ -799,6 +799,19 @@ dialog .row {
 dialog h2 {
 	font-size: 18px;
 }
+.copyLink {
+	min-width: 112px;
+	white-space: nowrap;
+}
+@media (max-width: 380px) {
+	.copyLink {
+		min-width: 32px;
+		padding: 0;
+	}
+	.copyLink span {
+		display: none;
+	}
+}
 .skillSnippet .row {
 	margin: 14px 0 4px;
 }

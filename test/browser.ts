@@ -71,6 +71,57 @@ await test('the browser export runs as a standalone ES module', async (t: test.T
 	t.assert.strictEqual(singlepath.validate(result.output, singlepath.loadProfile('simple-icons')).title, result.title);
 });
 
+await test('the sorting guide opens directly from documentation links', async (t: test.TestContext) => {
+	const server = await createTestServer();
+	t.after(async () => server.close());
+	await server.listen();
+	const browser = await chromium.launch({channel: 'chrome'});
+	t.after(async () => browser.close());
+	const page = await browser.newPage({reducedMotion: 'no-preference', permissions: ['clipboard-read', 'clipboard-write']});
+	const editor = server.resolvedUrls!.local[0] + '?gap=1';
+	const link = editor + '#how-sorting-works';
+	const lesson = page.getByRole('dialog', {name: 'How sorting works'});
+	const areas = page.getByRole('button', {name: 'Areas', exact: true});
+	const guide = page.getByRole('button', {name: 'How sorting works', exact: true});
+	await page.goto(link);
+	await lesson.getByRole('button', {name: 'Pause', exact: true}).click();
+	t.assert.strictEqual(page.url(), link);
+	await page.keyboard.press('Escape');
+	await lesson.waitFor({state: 'detached'});
+	t.assert.strictEqual(page.url(), editor);
+	await guide.waitFor();
+	t.assert.strictEqual(await areas.getAttribute('aria-pressed'), 'true');
+	t.assert.ok(await guide.and(page.locator(':focus')).isVisible());
+	await page.keyboard.press('Enter');
+	await lesson.getByRole('button', {name: 'Play', exact: true}).waitFor();
+	await lesson.getByRole('button', {name: 'Share', exact: true}).click();
+	await lesson.getByRole('button', {name: 'Link copied', exact: true}).waitFor();
+	const shared = await page.evaluate<string>('navigator.clipboard.readText()');
+	t.assert.strictEqual(shared, server.resolvedUrls!.local[0] + '#how-sorting-works');
+	t.assert.strictEqual(page.url(), editor);
+	await page.keyboard.press('Escape');
+	await page.reload();
+	await areas.waitFor();
+	t.assert.strictEqual(await areas.getAttribute('aria-pressed'), 'false');
+	t.assert.ok(await lesson.isHidden());
+
+	await page.setViewportSize({width: 390, height: 844});
+	await page.emulateMedia({reducedMotion: 'reduce'});
+	await page.goto(link);
+	await lesson.getByRole('button', {name: 'Play', exact: true}).waitFor();
+	await page.goBack();
+	await lesson.waitFor({state: 'detached'});
+	t.assert.strictEqual(await areas.getAttribute('aria-pressed'), 'true');
+	await page.goForward();
+	await lesson.getByRole('button', {name: 'Close'}).click();
+	t.assert.strictEqual(page.url(), editor);
+	await guide.waitFor();
+	const bounds = await guide.boundingBox();
+	t.assert.ok(bounds);
+	t.assert.ok(bounds.y >= 0);
+	t.assert.ok(bounds.y + bounds.height <= page.viewportSize()!.height);
+});
+
 await test('the Areas editor keeps colors on shapes when reordering and exports a separate SVG', async (t: test.TestContext) => {
 	const server = await createTestServer();
 	t.after(async () => server.close());

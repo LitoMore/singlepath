@@ -4,6 +4,7 @@ import {
 	useState,
 	useId,
 	type ReactNode,
+	type Ref,
 } from 'react';
 import {
 	ChevronDown,
@@ -41,6 +42,7 @@ type EditorProps = {
 	size: number;
 	name: string;
 	notify: (message: string) => void;
+	guideRef: Ref<HTMLButtonElement> | undefined;
 	showSorting: () => void;
 };
 
@@ -78,7 +80,7 @@ export function Areas({children, requestAreas, path, visible, loading, ...props}
 	);
 }
 
-function AreaEditor({parts, svg, size, name, notify, showSorting}: EditorProps & {parts: Area[]}) {
+function AreaEditor({parts, svg, size, name, notify, guideRef, showSorting}: EditorProps & {parts: Area[]}) {
 	const silhouette = useId();
 	const [order, setOrder] = useState<AreaOrder>('auto');
 	const ordered = useMemo(() => orderAreas(parts, order), [parts, order]);
@@ -204,6 +206,7 @@ function AreaEditor({parts, svg, size, name, notify, showSorting}: EditorProps &
 							<ChevronDown />
 						</label>
 						<button
+							ref={guideRef}
 							className='areaGuide'
 							aria-haspopup='dialog'
 							onClick={showSorting}

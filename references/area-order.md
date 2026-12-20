@@ -2,7 +2,7 @@
 
 Why does [Bloom](../fixtures/bloom.svg) start at the top and go clockwise, while four squares start at the upper left? Both layouts have evenly spaced centers on a circle. The difference is where the four squares sit relative to twelve o’clock.
 
-Open **Output → Areas → How sorting works** in the [web editor](https://litomore.github.io/singlepath/) to follow the six steps below. Select a shape to inspect its coordinates. **Show math** works through the selected shape. All examples use a 24 × 24 canvas. Values shown here are rounded after calculation.
+Open [How sorting works](https://litomore.github.io/singlepath/#how-sorting-works) to follow the six steps below in the web editor. Select a shape to inspect its coordinates. **Show math** works through the selected shape. All examples use a 24 × 24 canvas. Values shown here are rounded after calculation.
 
 ```text
            Bloom                    Grid
