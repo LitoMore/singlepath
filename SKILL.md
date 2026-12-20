@@ -43,7 +43,7 @@ node scripts/singlepath.ts candidates source.svg --profile generic -o designs
 
 ## Optional recoloring
 
-When separate regions are requested, keep the validated SVG and derive a separate copy with the [Node.js area splitter](references/specification.md#reference-implementation-notes). Pass the normalized path's `d` and the profile canvas size to `splitAreas(d, size)`. Each filled island retains its holes. Merged color boundaries cannot be recovered from the path. Use the original artwork if those boundaries matter.
+When separate regions are requested, keep the validated SVG and derive a separate copy with the [area splitter for Node.js and browsers](references/specification.md#reference-implementation-notes). Pass the normalized path's `d` and the profile canvas size to `splitAreas(d, size)`. Each filled island retains its holes. Merged color boundaries cannot be recovered from the path. Use the original artwork if those boundaries matter.
 
 ## Decisions that need a person
 

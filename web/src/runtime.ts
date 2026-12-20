@@ -112,8 +112,12 @@ export class Resvg {
 }
 
 export class PNG {
-	data: Uint8ClampedArray;
+	readonly width: number;
+	readonly height: number;
+	readonly data: Uint8ClampedArray;
 	constructor({width, height}: {width: number; height: number}) {
+		this.width = width;
+		this.height = height;
 		this.data = new Uint8ClampedArray(width * height * 4);
 	}
 }

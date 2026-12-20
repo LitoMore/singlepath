@@ -10,6 +10,7 @@
 	},
 	"scripts": {
 		"dev": "vite",
+		"build:browser": "vite build --config vite.browser.config.ts",
 		"build": "tsc --noEmit && vite build",
 		"preview": "vite preview"
 	},

@@ -35,9 +35,24 @@ npx singlepath validate icon.svg
 
 See the [CLI guide](references/cli.md) to compare multicolor drafts and read the difference report.
 
+## Use the browser API
+
+Import `singlepath/browser` in an ES module or module worker. Bundlers that select the `browser` export also resolve `singlepath` to this entry. Node.js keeps its native implementation.
+
+```js
+import {convert, loadProfile, validate} from 'singlepath/browser';
+
+const source = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>';
+const profile = loadProfile('simple-icons');
+const {output, report} = convert(source, profile, {title: 'Circle'});
+validate(output, profile);
+```
+
+The module initializes its embedded WebAssembly on import using top-level `await`. Conversion runs synchronously and releases its native paths automatically. Use a worker for batches. The browser loads the built-in `generic`, `compact` and `simple-icons` profiles. For a custom profile, pass the settings object directly.
+
 ## Style disconnected areas
 
-The Node.js API can derive separate paths from a normalized icon without changing the single-path SVG. Pass the path data and the square canvas size (24 by default).
+Both APIs can derive separate paths from a normalized icon without changing the single-path SVG. Pass the path data and the square canvas size (24 by default).
 
 ```js
 import {splitAreas} from 'singlepath';

@@ -7,8 +7,18 @@
 	"author": "LitoMore",
 	"type": "module",
 	"exports": {
-		"types": "./dist/index.d.ts",
-		"default": "./dist/index.js"
+		".": {
+			"types": {
+				"browser": "./browser.d.ts",
+				"default": "./dist/index.d.ts"
+			},
+			"browser": "./dist/browser.js",
+			"default": "./dist/index.js"
+		},
+		"./browser": {
+			"types": "./browser.d.ts",
+			"default": "./dist/browser.js"
+		}
 	},
 	"bin": {
 		"singlepath": "./dist/singlepath.js"
@@ -18,15 +28,17 @@
 		"node": ">=22.18"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.build.json",
+		"build": "tsc -p tsconfig.build.json && npm run build:browser -w web",
 		"check": "npm run lint && npm run typecheck && npm test",
 		"lint": "xo",
 		"prepack": "npm run build",
 		"singlepath": "node scripts/singlepath.ts",
 		"test": "node --test \"test/*.test.ts\"",
+		"test:browser": "node --conditions=browser --test test/browser.ts",
 		"typecheck": "tsc --noEmit && tsc -p web --noEmit"
 	},
 	"files": [
+		"browser.d.ts",
 		"dist",
 		"profiles"
 	],
@@ -52,6 +64,7 @@
 	"devDependencies": {
 		"@sindresorhus/tsconfig": "9.0.0",
 		"@types/node": "24.19.5",
+		"playwright-core": "1.66.1",
 		"typescript": "6.0.3",
 		"xo": "5.0.1"
 	}

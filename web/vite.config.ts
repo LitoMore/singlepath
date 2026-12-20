@@ -4,6 +4,13 @@ import {defineConfig} from 'vite';
 
 const path = (relative: string) =>
 	fileURLToPath(new URL(relative, import.meta.url));
+export const resolve = {
+	alias: [
+		{find: /^\.\/runtime\.ts$/u, replacement: path('./src/runtime.ts')},
+		{find: /^svgo$/u, replacement: 'svgo/browser'},
+	],
+};
+
 export default defineConfig({
 	plugins: [react()],
 	base: './',
@@ -17,12 +24,7 @@ export default defineConfig({
 			'@resvg/resvg-wasm',
 		],
 	},
-	resolve: {
-		alias: [
-			{find: /^\.\/runtime\.ts$/u, replacement: path('./src/runtime.ts')},
-			{find: /^svgo$/u, replacement: 'svgo/browser'},
-		],
-	},
+	resolve,
 	server: {fs: {allow: [path('../')]}},
 	worker: {format: 'es'},
 });

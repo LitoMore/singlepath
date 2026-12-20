@@ -1,13 +1,7 @@
-import {convert} from '../../scripts/convert.ts';
-import {inspect} from '../../scripts/input.ts';
 import {strategies} from '../../scripts/types.ts';
-import generic from '../../profiles/generic.json';
-import compact from '../../profiles/compact.json';
-import simple from '../../profiles/simple-icons.json';
-import {dispose} from './runtime.ts';
+import {convert, inspect, loadProfile} from './browser.ts';
 import type {RequestData, Result} from './types.ts';
 
-const profiles = {generic, compact, 'simple-icons': simple};
 const reason = (error: unknown) =>
 	error instanceof Error ? error.message : String(error);
 
@@ -71,10 +65,11 @@ globalThis.addEventListener('message', ({data, ports}: MessageEvent<RequestData>
 			issues: {},
 		};
 		// Keep preview geometry available while the user enters the required title.
+		const preset = loadProfile(profile);
 		const p = {
-			...profiles[profile],
-			precision: precision || profiles[profile].precision,
-			maxPrecision: precision || profiles[profile].maxPrecision,
+			...preset,
+			precision: precision || preset.precision,
+			maxPrecision: precision || preset.maxPrecision,
 			requireTitle: profile === 'simple-icons' && Boolean(title.trim()),
 		};
 		for (const strategy of strategies) {
@@ -111,8 +106,6 @@ globalThis.addEventListener('message', ({data, ports}: MessageEvent<RequestData>
 				};
 			} catch (error) {
 				result.issues[strategy] = reason(error);
-			} finally {
-				dispose();
 			}
 		}
 

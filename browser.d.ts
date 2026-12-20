@@ -1,0 +1,13 @@
+import type {convert as normalize, Profile} from './dist/index.js';
+
+export {
+	inspect, Review, reference, splitAreas, validate,
+	type GapMode, type Options, type Profile, type Source, type Strategy,
+} from './dist/index.js';
+
+export function loadProfile(name?: 'generic' | 'compact' | 'simple-icons'): Profile;
+
+// Browser previews contain raw RGBA pixels.
+export function convert(...arguments_: Parameters<typeof normalize>): Omit<ReturnType<typeof normalize>, 'png'> & {
+	png: {width: number; height: number; data: Uint8ClampedArray};
+};

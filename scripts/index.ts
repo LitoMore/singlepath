@@ -6,6 +6,7 @@ import type {
 	Strategy,
 } from './types.ts';
 
+export {reference} from './compare.ts';
 export {splitAreas} from './areas.ts';
 export {inspect, Review} from './input.ts';
 export {loadProfile, validate} from './profile.ts';

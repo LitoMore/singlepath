@@ -8,7 +8,6 @@ on:
       - 'scripts/**'
       - '!scripts/singlepath.ts'
       - '!scripts/candidates.ts'
-      - '!scripts/index.ts'
       - 'profiles/*.json'
       - 'fixtures/*.svg'
       - 'package.json'
