@@ -69,7 +69,7 @@ const path = 'M14 0H24V24H14ZM0 0H10V24H0Z';
 const parts = splitAreas(path); // Left rectangle first, then right.
 ```
 
-Both functions use the same geometry and ordering. `splitAreas` checks the result with resvg, as the web editor does. `splitAreasCanvas` checks it with Canvas. Antialiasing varies across browsers, so a path near the 0.5% error threshold can trigger `Review` in one renderer and pass in another.
+Both functions use the same geometry and ordering. `splitAreas` checks the result with resvg, as the web editor does. `splitAreasCanvas` uses `OffscreenCanvas` in browsers and the included `@napi-rs/canvas` dependency in Node.js. Both check the silhouette at 512 × 512 pixels regardless of screen density. Antialiasing can cause a path near the 0.5% error threshold to trigger `Review` in one renderer and pass in another.
 
 For a smaller browser bundle, import only the Canvas splitter. A bundler with tree shaking can omit resvg when no other import needs it. PathKit WebAssembly still handles geometry.
 

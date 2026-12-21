@@ -13,7 +13,7 @@ npm run dev -w web
 
 Open the URL Vite prints. This installation also includes the CLI, tests and lint tools.
 
-The React worker and the npm browser build share `web/src/browser.ts`. Both use PathKit and resvg WebAssembly with the CLI's geometry and validation code. The two Skia builds can serialize curves differently, so compare rendered icons when checking changes across runtimes.
+The React worker and the npm browser build share `web/src/browser.ts` for conversion and `splitAreas`. Both use PathKit and resvg WebAssembly. The npm entry also exports `splitAreasCanvas` from `web/src/browser-canvas.ts`, which pairs PathKit with `OffscreenCanvas`. The Node.js and browser builds of Skia can serialize curves differently, so compare rendered icons when checking changes across runtimes.
 
 ## Run the CLI
 

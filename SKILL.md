@@ -45,9 +45,11 @@ node scripts/singlepath.ts candidates source.svg --profile generic -o designs
 
 Keep the validated single-path SVG. If the user needs the original paint boundaries, work from the source artwork. Splitting can separate disconnected fills and preserve holes, but it cannot recover boundaries lost during conversion.
 
-For [ordered areas](references/specification.md#splitting-and-ordering-areas), import `splitAreas` from `./scripts/index.ts` in a skill checkout or `singlepath` in an installed Node.js project. Pass the normalized path's `d` and `profile.size`. The CLI has no split command.
+For [ordered areas](references/specification.md#splitting-and-ordering-areas), import the splitter from `./scripts/index.ts` when running from a skill checkout in Node.js. With the npm package, import from `singlepath` in both Node.js and browsers. The CLI has no split command.
 
-- Use `splitAreas(d, profile.size)` for automatic ordering. Regular rings start near the top and run clockwise. Other layouts follow rows. See [the formulas and examples](references/area-order.md) when explaining an unexpected order.
+- Use `splitAreas(d, profile.size)` on the normalized path for the same resvg check as the web editor.
+- For a smaller browser bundle, import only `splitAreasCanvas` and call `splitAreasCanvas(d, profile.size)`. Tree shaking can omit resvg when no other import needs it. PathKit still uses WebAssembly. Canvas antialiasing can change the review decision near the 0.5% threshold.
+- Both splitters order areas automatically by default. Regular rings start near the top and run clockwise. Other layouts follow rows. See [the formulas and examples](references/area-order.md) when explaining an unexpected order.
 - For a requested direction, pass a third argument such as `{order: 'counterclockwise'}`. The other explicit choices are `clockwise` and `reading`.
 - Return the ordered path strings for JSON. For a colored copy, apply the requested fills in that order and save a separate SVG. Check the color mapping again after changing the geometry or order.
 

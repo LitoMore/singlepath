@@ -12,7 +12,7 @@ node scripts/singlepath.ts validate ring.svg
 
 Read `review.png` from left to right. It shows the fitted source, the converted icon and the difference. Red marks lost coverage and blue marks added coverage. In this example, the square frame and center dot should stay separate.
 
-To recolor the frame and dot independently, open the converted SVG in the [web editor](../README.md#color-individual-areas) and choose **Areas**, or use the [`splitAreas` API](../README.md#style-disconnected-areas) from a script. The CLI produces the single-path SVG.
+To recolor the frame and dot independently, open the converted SVG in the [web editor](../README.md#color-individual-areas) and choose **Areas**. In a Node.js or browser script, import [`splitAreas` or `splitAreasCanvas`](../README.md#style-disconnected-areas) from `singlepath`. The CLI produces the single-path SVG.
 
 ## Compare multicolor drafts
 
