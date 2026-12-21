@@ -4,6 +4,7 @@ declare module 'pathkit-wasm' {
 		delete(): void;
 		setFillType(type: unknown): void;
 		simplify(): Path | null;
+		transform(matrix: number[]): Path;
 		stroke(settings: Record<string, unknown>): Path | null;
 		op(other: Path, op: unknown): Path | null;
 		toSVGString(): string;

@@ -56,6 +56,11 @@ export class Path2D {
 		return this.#native.op(other.#native, op) ? this : null;
 	}
 
+	transform({a, b, c, d, e, f}: {a: number; b: number; c: number; d: number; e: number; f: number}) {
+		this.#native.transform([a, c, e, b, d, f, 0, 0, 1]);
+		return this;
+	}
+
 	stroke({miterLimit, ...options}: {miterLimit?: number}) {
 		return this.#native.stroke({...options, miter_limit: miterLimit})
 			? this

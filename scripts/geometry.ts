@@ -129,16 +129,32 @@ function byColor(visible: Layer[]) {
 	return colors;
 }
 
-function border(path: Path2D, width: number) {
-	const stroke = new Path2D(path).stroke({
-		width,
+function scalePath(path: Path2D, scale: number) {
+	if (scale === 1) {
+		return path;
+	}
+
+	return path.transform({
+		a: scale, b: 0, c: 0, d: scale, e: 0, f: 0,
+	});
+}
+
+function border(path: Path2D, width: number, scale = 1) {
+	const stroke = scalePath(new Path2D(path), scale).stroke({
+		width: width * scale,
 		join: StrokeJoin.Miter,
 		miterLimit: 4,
 	});
-	return requirePath(stroke, 'Unable to outline a color boundary.');
+	requirePath(stroke, 'Unable to outline a color boundary.');
+	return scalePath(stroke, 1 / scale);
 }
 
-function separate(visible: Layer[], width: number, mode?: GapMode) {
+function separate(visible: Layer[], gap: number, fit: number, mode?: GapMode) {
+	const width = gap / fit;
+	// Skia approximates offsets in local units. Work at 1024 or more
+	// units per output unit for three-decimal precision. A power of two
+	// keeps shared edges aligned when scaling the native curves back.
+	const scale = 2 ** Math.max(0, Math.ceil(Math.log2(1024 * fit)));
 	const isLayered = mode === 'layered';
 	const pieces = isLayered
 		? visible
@@ -146,7 +162,7 @@ function separate(visible: Layer[], width: number, mode?: GapMode) {
 	const borders: Array<{color: string; outline: Path2D}> = [];
 	if (!isLayered) {
 		for (const {color, shape} of pieces) {
-			borders.push({color, outline: border(shape, width)});
+			borders.push({color, outline: border(shape, width, scale)});
 		}
 	}
 
@@ -172,7 +188,7 @@ function separate(visible: Layer[], width: number, mode?: GapMode) {
 		// Only lower layers receive this cut. Half a centered stroke lies
 		// outside the original visible edge, so double it for the full gap.
 		if (isLayered) {
-			borders.push({color, outline: border(shape, 2 * width)});
+			borders.push({color, outline: border(shape, 2 * width, scale)});
 		}
 	}
 
@@ -357,7 +373,7 @@ export function geometry(
 				),
 			);
 		} else {
-			shape = separate(visible, gap / originalFit[0], gapMode);
+			shape = separate(visible, gap, originalFit[0], gapMode);
 		}
 	}
 

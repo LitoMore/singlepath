@@ -15,7 +15,8 @@ import type {candidates} from '../scripts/candidates.ts';
 import {convert} from '../scripts/convert.ts';
 import {loadProfile, validate} from '../scripts/profile.ts';
 import {pixels} from '../scripts/compare.ts';
-import {Review} from '../scripts/input.ts';
+import {Review, validPath} from '../scripts/input.ts';
+import {sampleContour} from '../scripts/winding.ts';
 import type {Source} from '../scripts/types.ts';
 
 const p = loadProfile();
@@ -258,6 +259,30 @@ await test('cutout refits remaining geometry and preserves evenodd holes', (t: t
 	t.assert.strictEqual(alpha(output, 1, 1), 255);
 	t.assert.strictEqual(alpha(output, 12, 12), 0);
 	t.assert.strictEqual(validate(output, p).box.w, 24);
+});
+
+await test('gaps between concentric circles have a constant width around the entire ring', (t: test.TestContext) => {
+	const xml = svg('<circle cx="12" cy="12" r="11"/><circle cx="12" cy="12" r="7" fill="white"/><circle cx="12" cy="12" r="3.5"/>');
+	const profile = loadProfile('simple-icons');
+	const outer = profile.size / 2;
+	const middle = 7 * outer / 11;
+	const inner = middle / 2;
+	for (const gapMode of ['layered', 'centered']) {
+		for (const gap of [0.1, 0.3, 0.6]) {
+			const {output} = convert(xml, profile, {
+				title: 'Target', strategy: 'gap', gapMode, gap,
+			});
+			const inset = gapMode === 'centered' ? gap / 2 : 0;
+			const expected = [outer, middle + gap - inset, middle - inset, inner + gap - inset, inner - inset];
+			const d = / d="([^"]+)"/u.exec(output)![1];
+			const contours = validPath(d).abs().unshort().unarc().toString().match(/M[^M]+/gu) ?? [];
+			t.assert.strictEqual(contours.length, expected.length);
+			for (const [index, contour] of contours.entries()) {
+				const errors = sampleContour(contour).map(([x, y]) => Math.abs(Math.hypot(x - outer, y - outer) - expected[index]));
+				t.assert.ok(Math.max(...errors) < 0.002, gapMode + ' gap ' + gap + ' at radius ' + expected[index]);
+			}
+		}
+	}
 });
 
 await test('gap width uses target units and skips boundaries inside one color', (t: test.TestContext) => {
