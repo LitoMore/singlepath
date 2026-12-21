@@ -22,13 +22,17 @@ The examples assume the skill directory as the working directory. Use fresh outp
 
 1. For a validation-only request, run `node scripts/singlepath.ts validate icon.svg --profile generic`. Report findings without rewriting the file.
 2. For conversion, run `node scripts/singlepath.ts inspect source.svg`. Review the title, paints and stroke count. Preserve layer order, transforms, local references and clipping paths. Singlepath outlines supported strokes during conversion, so pass the original SVG directly. Confirm the intended symbol if the source contains a wordmark, background or multiple variants.
-3. If `inspect` exits 2 solely because it found multiple paints, continue to comparison or apply the user's chosen settings. For a single paint or an agreed strategy, convert to a new file. Run `node scripts/singlepath.ts convert source.svg --profile generic -o icon.svg --preview review.png`. Supply `--title "Name"` when the library requires a title and the correct spelling is known.
+3. Run `node scripts/singlepath.ts convert source.svg --profile generic -o icon.svg --preview review.png`. If `inspect` exits 2 solely because it found [multiple paints](#choose-a-treatment-for-multiple-paints), continue with conversion without asking for a strategy. Supply `--title "Name"` when the library requires a title and the correct spelling is known.
 4. Run `validate` on the saved result with the same profile. Use the target repository's own linter where available. Keep local validation and repository checks separate in the report.
 5. View the PNG from left to right. Compare the fitted source, candidate and alpha difference. Red marks loss and blue marks additions. Inspect counters, corners, thin strokes and disconnected pieces at the intended display size too. If a detail disappears, keep the source and report the location even when the numerical check passes.
 
-## Compare multiple paints
+## Choose a treatment for multiple paints
 
-Prefer an approved monochrome variant when available. If the user supplied the treatment and settings, use them directly. Otherwise read [Choosing a monochrome treatment](references/monochrome.md) for duotone, multicolor or gradient artwork.
+Prefer an approved monochrome variant when available. Honor the user's explicit treatment and settings. Otherwise omit `--strategy` to let `convert` select automatically. If the user wants alternatives, [compare drafts](#compare-drafts).
+
+Report the selected `strategy` and any Cutout `color` or Gap `gapMode` and `gap`. For automatic selection, include the reason and confidence from `auto`. Low confidence can still return exit 0. Flag it for review and compare drafts if a recognizable detail is at risk. See [how the choices are scored](references/monochrome.md#automatic-selection).
+
+### Compare drafts
 
 Zero opacity contributes no paint. The preview preserves constant opacity on groups, shapes, fills and strokes. The output uses solid geometry. Treat different opacity levels of the same color as separate paints. Check `colors` and `translucent` in the inspection report before deciding whether a faint layer is decorative or part of the symbol.
 
@@ -49,12 +53,12 @@ For [ordered areas](references/specification.md#splitting-and-ordering-areas), i
 
 - Use `splitAreas(d, profile.size)` on the normalized path for the same resvg check as the web editor.
 - For a smaller browser bundle, import only `splitAreasCanvas` and call `splitAreasCanvas(d, profile.size)`. Tree shaking can omit resvg when no other import needs it. PathKit still uses WebAssembly. Canvas antialiasing can change the review decision near the 0.5% threshold.
-- Both splitters order areas automatically by default. Regular rings start near the top and run clockwise. Other layouts follow rows. See [the formulas and examples](references/area-order.md) when explaining an unexpected order.
+- Both splitters number the surrounding area first, then visit each occupied hole in order, finishing its contents before moving to the next hole. Holes receive no number. By default, each group uses clockwise order from the top for regular rings and reading order otherwise. See [the formulas and examples](references/area-order.md).
 - For a requested direction, pass a third argument such as `{order: 'counterclockwise'}`. The other explicit choices are `clockwise` and `reading`.
 - Return the ordered path strings for JSON. For a colored copy, apply the requested fills in that order and save a separate SVG. Check the color mapping again after changing the geometry or order.
 
 ## Decisions that need a person
 
 - For unresolved clips or references, masks, text, gradients with transparent stops or unsupported CSS, request an expanded vector export or obtain a reviewed edit. Never silently discard an effect or invent a missing contour.
-- On exit 2, explain the specific review item and the smallest decision or source change needed. On exit 1, diagnose malformed input, failed checks or file errors. For batches, continue independent icons and group the results by status.
+- For any remaining exit 2, explain the specific review item and the smallest decision or source change needed. On exit 1, diagnose malformed input, failed checks or file errors. For batches, continue independent icons and group the results by status.
 - Report the profile, output paths, geometry warnings, measured alpha difference and any pending human review. Never infer approval from a passing check.

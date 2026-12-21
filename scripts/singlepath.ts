@@ -11,7 +11,7 @@ import {candidates} from './candidates.ts';
 
 const help = `singlepath inspect SOURCE.svg
 singlepath convert SOURCE.svg [--profile NAME|FILE] [--title TEXT]
-                              [--strategy union|cutout|gap] [--color COLOR] [--gap WIDTH]
+                              [--strategy auto|union|cutout|gap] [--color COLOR] [--gap WIDTH]
                               [--gap-mode centered|layered] [-o OUTPUT.svg] [--preview REVIEW.png]
 singlepath candidates SOURCE.svg -o NEW_DIR [--profile NAME|FILE] [--title TEXT]
                                  [--color COLOR] [--gap WIDTH] [--gap-mode centered|layered]
@@ -19,10 +19,12 @@ singlepath validate OUTPUT.svg [--profile NAME|FILE]
 
 Profiles include generic (default), compact and simple-icons.
 Without -o, convert writes SVG to stdout and the report to stderr.
+Convert defaults to --strategy auto and reports the selected strategy and confidence.
 --monochrome aliases --strategy union. Repeat --color to cut out multiple paints.
 Use paint keys from inspect, including opacity levels such as currentColor@0.2.
 Gap separates different paints by 0.5 output units by default.
-Centered splits the gap equally (default). Layered cuts only the paint underneath.
+Centered splits the gap equally. Layered cuts only the paint underneath.
+Auto compares both placements. --strategy gap defaults to centered.
 Candidates uses outline and color similarity for Cutout. Use --color to override.
 Exit codes are 0 for success, 1 for invalid input or failure, 2 for review.`;
 
@@ -82,7 +84,7 @@ function main() {
 				strokes: parts.filter(p => p.stroke !== 'none' && p.width > 0).length,
 				...(isReviewRequired && {
 					reason:
-						'Multiple paints require a monochrome design decision. Run candidates to compare strategies.',
+						'Multiple paints detected. Run convert to select a strategy automatically or candidates to compare drafts.',
 				}),
 			}),
 		);

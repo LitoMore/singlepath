@@ -14,9 +14,21 @@ Read `review.png` from left to right. It shows the fitted source, the converted 
 
 To recolor the frame and dot independently, open the converted SVG in the [web editor](../README.md#color-individual-areas) and choose **Areas**. In a Node.js or browser script, import [`splitAreas` or `splitAreasCanvas`](../README.md#style-disconnected-areas) from `singlepath`. The CLI produces the single-path SVG.
 
+## Choose a treatment automatically
+
+```sh
+node scripts/singlepath.ts convert fixtures/layers.svg -o layers.svg --preview layers.png
+```
+
+`convert` defaults to `--strategy auto` and needs no strategy confirmation. You can run it directly. If you run `inspect` first and it exits 2 solely because it found multiple paints, proceed with `convert`.
+
+For `layers.svg`, look for `"strategy": "gap"`, `"gapMode": "layered"` and `"gap": 0.5` in the JSON report. For Cutout, `color` lists the removed paint or paints. The `auto` object gives a reason, confidence and scores for successful candidates. A successful conversion exits 0 even when `auto.confidence` is `low`. Check the preview at the intended size.
+
+Use `--gap` to compare both placements at a different width. To set `--color` yourself, specify `--strategy cutout`. To set `--gap-mode`, specify `--strategy gap`. The `--monochrome` alias forces Union and conflicts with an explicit `--strategy auto`.
+
 ## Compare multicolor drafts
 
-If `inspect` exits with code 2 and lists multiple paints, compare drafts unless the treatment is already known. The same color at two opacity levels counts as two paints. Keep the exact keys in `colors`, including suffixes such as `@0.2`. The `translucent` map gives the base paint and effective opacity for each such key.
+Use `candidates` to compare drafts side by side without selecting a winner. The same color at two opacity levels counts as two paints. Keep the exact keys in `colors`, including suffixes such as `@0.2`. The `translucent` map gives the base paint and effective opacity for each such key.
 
 ```sh
 node scripts/singlepath.ts candidates fixtures/inset.svg -o designs
@@ -32,7 +44,7 @@ node scripts/singlepath.ts convert fixtures/inset.svg --strategy cutout --color 
 node scripts/singlepath.ts convert fixtures/inset.svg --strategy gap --gap 0.5 -o separated.svg
 ```
 
-For stacked shapes, try `--gap-mode layered` with either `convert` or `candidates`. The CLI defaults to `centered` with a width of 0.5 output units. To cut out multiple paints, repeat `--color` with the exact values from `inspect`, including gradient references such as `'url(#highlight)'`. See [Choosing a monochrome treatment](monochrome.md) for examples.
+For stacked shapes, try `--gap-mode layered` with either `convert --strategy gap` or `candidates`. Both default to `centered` with a width of 0.5 output units. To cut out multiple paints, repeat `--color` with the exact values from `inspect`, including gradient references such as `'url(#highlight)'`. See [Choosing a monochrome treatment](monochrome.md) for examples.
 
 ## Choose a profile
 

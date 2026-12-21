@@ -5,6 +5,8 @@ import {
 	useCallback,
 } from 'react';
 import type {
+	StudyRequest,
+	StudyResult,
 	AreaRequest,
 	AreaResult,
 	RequestData,
@@ -90,12 +92,12 @@ export function useConversion(settings: RequestData) {
 		};
 	}, [settings, failed, ready]);
 
-	const requestAreas = useCallback((request: AreaRequest, receive: (data: AreaResult) => void) => {
+	const requestExample = useCallback(<T extends AreaRequest | StudyRequest>(request: T, receive: (data: T extends AreaRequest ? AreaResult : StudyResult) => void) => {
 		const channel = new MessageChannel();
 		const timeout = setTimeout(() => {
-			receive({error: 'Splitting timed out. Try a simpler SVG.'});
+			receive({error: 'The SVG engine timed out. Try again.'});
 		}, 20_000);
-		channel.port1.addEventListener('message', ({data}: MessageEvent<AreaResult>) => {
+		channel.port1.addEventListener('message', ({data}: MessageEvent<T extends AreaRequest ? AreaResult : StudyResult>) => {
 			clearTimeout(timeout);
 			channel.port1.close();
 			receive(data);
@@ -122,7 +124,8 @@ export function useConversion(settings: RequestData) {
 
 	return {
 		// The worker installs its message handler only after WebAssembly initializes.
-		requestAreas: ready ? requestAreas : undefined,
+		requestAreas: ready ? requestExample<AreaRequest> : undefined,
+		requestStudy: ready ? requestExample<StudyRequest> : undefined,
 		result,
 		error,
 		loading,

@@ -7,6 +7,7 @@ import {
 	type Strategy,
 	type Source,
 } from './types.ts';
+import {rankTreatments} from './auto.ts';
 import {geometry} from './geometry.ts';
 import {
 	inspect,
@@ -36,50 +37,111 @@ function compact(d: string, precision: number) {
 	return / d="([^"]+)"/u.exec(xml)?.[1] ?? d;
 }
 
-export function convert(
+type Conversion = ReturnType<typeof convertOne>;
+type Recommendation = ReturnType<typeof rankTreatments>['recommendation'];
+type Result = Omit<Conversion, 'report'> & {report: Conversion['report'] & {auto?: Recommendation}};
+
+export function convert(xml: string, p: Profile, options: Options = {}): Result {
+	const {monochrome = false, strategy = monochrome ? 'union' : 'auto'} = options;
+	if (monochrome && strategy !== 'union') {
+		throw new Error('--monochrome is an alias for --strategy union.');
+	}
+
+	if (strategy !== 'auto') {
+		if (!isStrategy(strategy)) {
+			throw new Error('Choose auto, union, cutout or gap.');
+		}
+
+		return convertOne(xml, p, {...options, strategy}, inspect(xml));
+	}
+
+	if (options.color !== undefined || options.gapMode !== undefined) {
+		throw new Error('Auto chooses its own strategy, cutout paints and gap mode.');
+	}
+
+	const {results, recommendation} = treatments(xml, p, inspect(xml), {...options, strategy});
+	const best = results[0];
+	return {...best, report: {...best.report, auto: recommendation!}};
+}
+
+// The editor displays the same validated candidates used for selection.
+export function treatments(xml: string, p: Profile, source: Source, {title, gap, strategy, gapMode, color}: Options) {
+	const isAuto = strategy === 'auto';
+	const results: Conversion[] = [];
+	const issues: Partial<Record<Strategy, string>> = {};
+	const choices: Array<Options & {strategy: Strategy}> = [{strategy: 'union'}];
+	if (source.colors.length > 1) {
+		choices.push({strategy: 'cutout', color});
+		for (const mode of isAuto ? ['centered', 'layered'] : [gapMode]) {
+			choices.push({strategy: 'gap', gapMode: mode, gap});
+		}
+	}
+
+	for (const choice of choices) {
+		try {
+			results.push(convertOne(xml, p, {
+				...choice, title, suggestCutout: true,
+			}, source));
+		} catch (error) {
+			if (!(error instanceof Review)) {
+				throw error;
+			}
+
+			issues[choice.strategy] = error.message;
+		}
+	}
+
+	if (!isAuto) {
+		return {results, issues, recommendation: undefined};
+	}
+
+	if (results.length === 0) {
+		throw new Review([...new Set(Object.values(issues))].join(' '));
+	}
+
+	if (source.colors.length === 1) {
+		const recommendation: Recommendation = {
+			strategy: 'union', gapMode: undefined, confidence: 'high', reason: 'Only one paint is present.', scores: {union: 100},
+		};
+		return {results, issues, recommendation};
+	}
+
+	const {ranked, recommendation, analysis} = rankTreatments(source, p, results);
+	return {
+		results: ranked.map(item => item.candidate),
+		issues,
+		recommendation,
+		analysis,
+		ranked,
+	};
+}
+
+function convertOne(
 	xml: string,
 	p: Profile,
 	{
 		title,
-		monochrome = false,
 		strategy,
 		color,
 		suggestCutout = false,
 		gap,
 		gapMode,
-	}: Options = {},
+	}: Options & {strategy: Strategy},
+	source: Source,
 ) {
-	if (monochrome && strategy && strategy !== 'union') {
-		throw new Error('--monochrome is an alias for --strategy union.');
-	}
-
-	if (strategy !== undefined && !isStrategy(strategy)) {
-		throw new Error('Choose union, cutout or gap.');
-	}
-
-	const source = inspect(xml);
-	if (source.colors.length > 1 && !monochrome && strategy === undefined) {
-		throw new Review(
-			'Multiple paints ('
-			+ source.colors.join(', ')
-			+ '). Compare candidates or choose --strategy union, cutout or gap.',
-		);
-	}
-
-	const selected = strategy ?? 'union';
-	if (selected !== 'cutout' && color !== undefined) {
+	if (strategy !== 'cutout' && color !== undefined) {
 		throw new Error('--color applies only to cutout.');
 	}
 
-	if (selected !== 'gap' && gap !== undefined) {
+	if (strategy !== 'gap' && gap !== undefined) {
 		throw new Error('--gap applies only to gap.');
 	}
 
-	if (selected !== 'gap' && gapMode !== undefined) {
+	if (strategy !== 'gap' && gapMode !== undefined) {
 		throw new Error('--gap-mode applies only to gap.');
 	}
 
-	const decision: Decision = {strategy: selected};
+	const decision: Decision = {strategy};
 	if (strategy === 'cutout' && (color !== undefined || !suggestCutout)) {
 		const chosen = Array.isArray(color) ? color : (color ? [color] : []);
 		if (chosen.length === 0) {
@@ -123,7 +185,7 @@ export function convert(
 
 	// Preserve exact path data when the source already meets the requested profile.
 	if (
-		selected === 'union'
+		strategy === 'union'
 		&& source.parts.length === 1
 		&& source.elements.path === 1
 	) {
@@ -160,7 +222,7 @@ export function convert(
 	} catch (error) {
 		if (
 			!(error instanceof OutputMismatch)
-			|| selected !== 'union'
+			|| strategy !== 'union'
 			|| source.parts.every(part => part.stroke === 'none' || part.width === 0)
 		) {
 			throw error;

@@ -115,7 +115,7 @@ export function areas(d: string): Area[] {
 	// Larger contours precede their children. Each hole belongs to its
 	// nearest outer contour, while each nested island starts a new area.
 	const result: Array<Area & {weight: number}> = [];
-	const owners: Array<{id: number; hole: boolean}> = [];
+	const owners: Array<{id: number; hole?: Area['hole']}> = [];
 	for (const [index, current] of contours.entries()) {
 		let parent = index - 1;
 		while (parent >= 0 && !contours[parent].inside(...current.sample)) {
@@ -126,10 +126,22 @@ export function areas(d: string): Area[] {
 		const isHole = owner !== undefined && !owner.hole;
 		const isForward = isHole !== (current.area > 0);
 		const id = isHole ? owner.id : result.length;
-		owners.push({id, hole: isHole});
+		const scale = 3 * current.area;
+		owners.push({
+			id,
+			hole: isHole
+				? {
+					id: index,
+					parent: id,
+					x: scale ? current.momentX / scale : current.sample[0],
+					y: scale ? current.momentY / scale : current.sample[1],
+					height: current.height,
+				}
+				: undefined,
+		});
 		if (!isHole) {
 			result.push({
-				id, parent: owner?.id, d: '', x: 0, y: 0, weight: 0, height: current.height,
+				id, hole: owner?.hole, d: '', x: 0, y: 0, weight: 0, height: current.height,
 			});
 		}
 

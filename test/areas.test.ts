@@ -64,3 +64,32 @@ await test('Canvas rejects invalid inputs and checks the requested viewport', (t
 	t.assert.throws(() => splitAreasCanvas(path), /No visible pixels/u);
 	t.assert.throws(() => splitAreasCanvas('M0 0H24V24H0ZM0 0V24H24V0Z'), Review);
 });
+
+await test('the frame comes first, then each cell and its four dots in the selected order', (t: test.TestContext) => {
+	const path = / d="([^"]+)"/u.exec(readFileSync(new URL('../fixtures/cells.svg', import.meta.url), 'utf8'))![1];
+	const indices = {
+		auto: [0, 1, 2, 3],
+		reading: [0, 1, 2, 3],
+		clockwise: [1, 3, 2, 0],
+		counterclockwise: [1, 0, 2, 3],
+	};
+	for (const order of ['auto', 'reading', 'clockwise', 'counterclockwise'] as const) {
+		const parts = splitAreas(path, 24, {order});
+		t.assert.strictEqual(parts[0].match(/M/gu)?.length, 5);
+		const positions = parts.slice(1).map(d => svgPathBbox(d).slice(0, 2).map(n => Math.floor(n)));
+		const offset = (index: number) => [index % 2, Math.floor(index / 2)];
+		const expected = indices[order].flatMap(cell => indices[order].map(dot =>
+			offset(cell).map((value, axis) => 3 + (11 * value) + (4 * offset(dot)[axis])),
+		));
+		t.assert.deepStrictEqual(positions, expected);
+		t.assert.deepStrictEqual(splitAreasCanvas(path, 24, {order}), parts);
+	}
+});
+
+await test('hole positions determine order even when islands are offset, nested or absent', (t: test.TestContext) => {
+	const frame = 'M0 0H24V24H0ZM1 1V23H7V1ZM9 1V23H15V1ZM17 1V23H23V1Z';
+	const nested = 'M2 16H6V22H2ZM2.5 17V21H5.5V17ZM3 18H5V20H3Z';
+	const right = 'M18 2H21V4H18Z';
+	const parts = splitAreas(frame + right + nested);
+	t.assert.deepStrictEqual(parts.map(d => svgPathBbox(d)), [[0, 0, 24, 24], [2, 16, 6, 22], [3, 18, 5, 20], [18, 2, 21, 4]]);
+});

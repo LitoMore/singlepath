@@ -18,7 +18,10 @@ export type {
 
 // CLI arguments arrive as strings. API callers can check these values at compile time.
 export type Options = Omit<RawOptions, 'strategy' | 'gapMode' | 'gap'> & {
-	strategy?: Strategy;
+	/**
+	Defaults to 'auto'. The monochrome alias selects 'union'.
+	 */
+	strategy?: Strategy | 'auto';
 	gapMode?: GapMode;
 	gap?: number;
 };

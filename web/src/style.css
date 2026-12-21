@@ -283,6 +283,58 @@ b {
 	font-weight: 500;
 	color: #98a3b5;
 }
+.filebar .file {
+	flex: 1;
+}
+.strategyTools {
+	gap: 8px;
+	font-size: 12px;
+	font-weight: 560;
+	white-space: nowrap;
+}
+.autoStrategy,
+.strategyResult {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+}
+.autoStrategy {
+	min-height: 32px;
+	color: var(--ink);
+}
+.autoStrategy i {
+	width: 29px;
+	height: 17px;
+	padding: 3px;
+	background: var(--dim);
+	border-radius: 10px;
+}
+.autoStrategy i::before {
+	content: '';
+	display: block;
+	width: 11px;
+	height: 11px;
+	border-radius: 50%;
+	background: white;
+	transition: transform 140ms;
+}
+.autoStrategy[aria-checked='true'] i {
+	background: var(--blue);
+}
+.autoStrategy[aria-checked='true'] i::before {
+	transform: translateX(12px);
+}
+.strategyResult {
+	color: var(--accent);
+	font-weight: 630;
+	white-space: normal;
+}
+.strategyResult:empty {
+	display: none;
+}
+.strategyResult svg {
+	color: var(--dim);
+}
 .viewTools {
 	gap: 9px;
 }
@@ -1561,5 +1613,40 @@ form .primary {
 	}
 	.areaEditor .export svg.lucide-download {
 		display: none;
+	}
+}
+
+.strategyHelp {
+	color: var(--accent);
+	font-size: 12px;
+	white-space: nowrap;
+}
+@media (max-width: 1230px) {
+	.strategyHelp span {
+		display: none;
+	}
+	.strategyHelp {
+		padding-inline: 2px;
+		min-width: 21px;
+	}
+}
+
+@media (max-width: 900px) {
+	.filebar {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		row-gap: 3px;
+		padding-bottom: 7px;
+	}
+	.strategyTools {
+		grid-column: 1 / -1;
+		grid-row: 2;
+	}
+	.strategyHelp {
+		margin-left: auto;
+	}
+	.viewTools {
+		grid-row: 1;
+		grid-column: 2;
 	}
 }

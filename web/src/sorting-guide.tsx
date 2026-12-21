@@ -1,15 +1,10 @@
 import {
 	useEffect,
-	useRef,
 	useState,
 	type CSSProperties,
 } from 'react';
 import {
 	Calculator,
-	ChevronLeft,
-	ChevronRight,
-	Pause,
-	Play,
 	RotateCcw,
 } from 'lucide-react';
 import type {useConversion} from './use-conversion.ts';
@@ -25,98 +20,14 @@ import {
 } from './sorting-example.ts';
 import {SortingNotes, MathNotes} from './sorting-notes.tsx';
 import {SortingDiagram} from './sorting-diagram.tsx';
-import './sorting-guide.css';
+import {LessonControls, usePlayback} from './lesson-playback.tsx';
 
 type Props = {
 	requestAreas: ReturnType<typeof useConversion>['requestAreas'];
 	shouldAutoPlay: boolean;
 };
 
-const speeds = [1, 1.5, 2, 0.75];
 const last = steps.length - 1;
-const reducedMotion = globalThis.matchMedia('(prefers-reduced-motion: reduce)');
-
-function usePlayback(shouldAutoPlay: boolean) {
-	const [index, setIndex] = useState(0);
-	const [speed, setSpeed] = useState(1);
-	const [mode, setMode] = useState<'play' | 'step' | 'pause' | 'done'>(
-		shouldAutoPlay && !reducedMotion.matches ? 'play' : 'step',
-	);
-	const root = useRef<HTMLDivElement>(null);
-	const progress = useRef(0);
-	const [run, restart] = useState(0);
-	const isPlaying = mode === 'play';
-
-	function go(to: number, shouldPlay = false) {
-		progress.current = 0;
-		setIndex(to);
-		setMode(shouldPlay ? 'play' : 'step');
-		restart(n => n + 1);
-	}
-
-	function finish() {
-		progress.current = 1;
-		setMode('done');
-	}
-
-	function toggle() {
-		if (isPlaying) {
-			setMode('pause');
-		} else if (mode === 'pause') {
-			setMode('play');
-		} else {
-			go(index === last ? 0 : index, true);
-		}
-	}
-
-	useEffect(() => {
-		if (mode === 'pause') {
-			return;
-		}
-
-		const element = root.current!;
-		const isReduce = reducedMotion.matches;
-		const duration = isPlaying ? 7400 : (index === last ? 3400 : 2000);
-		const animation = index === last ? 3400 : 2000;
-		let previous = performance.now();
-		let frame = 0;
-		function tick(now: number) {
-			const elapsed = Math.max(0, now - previous);
-			previous = now;
-			const t =
-				mode === 'done' || (isReduce && !isPlaying)
-					? 1
-					: Math.min(1, progress.current + ((elapsed * speed) / duration));
-			progress.current = t;
-			element.style.setProperty('--sortTime', String(isReduce ? 1 : Math.min(1, (t * duration) / animation)));
-			element.style.setProperty('--sortProgress', String(t));
-			if (t < 1) {
-				frame = requestAnimationFrame(tick);
-			} else if (isPlaying && index < last) {
-				go(index + 1, true);
-			} else {
-				setMode('done');
-			}
-		}
-
-		tick(previous);
-		return () => {
-			cancelAnimationFrame(frame);
-		};
-	}, [run, index, speed, mode, isPlaying]);
-	return {
-		root,
-		index,
-		playing: isPlaying,
-		go,
-		finish,
-		toggle,
-		speed,
-		cycle() {
-			setSpeed(speeds[(speeds.indexOf(speed) + 1) % speeds.length]);
-		},
-	};
-}
 
 function Lesson({examples, shouldAutoPlay}: {examples: Record<Layout, Example>; shouldAutoPlay: boolean}) {
 	const [layout, setLayout] = useState<Layout>('bloom');
@@ -124,7 +35,8 @@ function Lesson({examples, shouldAutoPlay}: {examples: Record<Layout, Example>; 
 	const [selection, select] = useState<number>();
 	const [raw, compare] = useState(false);
 	const [math, showMath] = useState(false);
-	const {root, index, playing, go, finish, toggle, speed, cycle} = usePlayback(shouldAutoPlay);
+	const playback = usePlayback(shouldAutoPlay, last);
+	const {root, index, go, finish} = playback;
 	const step = steps[index];
 	const isMove = layout === 'offset';
 	const data = measureExample(examples[layout], isMove ? offset : undefined, selection);
@@ -264,65 +176,15 @@ function Lesson({examples, shouldAutoPlay}: {examples: Record<Layout, Example>; 
 						</div>
 					)}
 				</div>
-				<div className='sortControls'>
-					<div className='sortPlayback'>
-						<button
-							className='plain square'
-							disabled={!index}
-							aria-label='Previous step'
-							onClick={() => {
-								visit(index - 1);
-							}}
-						>
-							<ChevronLeft />
-						</button>
-						<button
-							className='btn primary'
-							onClick={() => {
-								showMath(false);
-								compare(false);
-								toggle();
-							}}
-						>
-							{playing ? <Pause size={14} /> : <Play size={14} />}
-							{playing ? 'Pause' : (index === last ? 'Replay' : 'Play')}
-						</button>
-						<button
-							className='plain square'
-							disabled={index === last}
-							aria-label='Next step'
-							onClick={() => {
-								visit(index + 1);
-							}}
-						>
-							<ChevronRight />
-						</button>
-					</div>
-					<div className='sortSteps' role='group' aria-label='Steps'>
-						{steps.map((name, i) => (
-							<button
-								key={name}
-								aria-current={i === index ? 'step' : undefined}
-								onClick={() => {
-									visit(i);
-								}}
-							>
-								<span>
-									<i
-										style={{
-											transform:
-												'scaleX(' + (i === index ? 'var(--sortProgress)' : Number(i < index)) + ')',
-										}}
-									/>
-								</span>
-								{name}
-							</button>
-						))}
-					</div>
-					<button className='btn' aria-label='Playback speed' onClick={cycle}>
-						{speed}×
-					</button>
-				</div>
+				<LessonControls
+					playback={playback}
+					steps={steps}
+					visit={visit}
+					onPlay={() => {
+						showMath(false);
+						compare(false);
+					}}
+				/>
 			</div>
 		</div>
 	);

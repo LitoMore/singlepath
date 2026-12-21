@@ -43,16 +43,17 @@ These fields describe the file contract. A library may add an independent reposi
 
 ## Monochrome strategies
 
-A source with multiple paints requires a strategy decision. Different opacity levels of the same color count as separate paints. The `candidates` command proposes drafts for review and records failures under `skipped`. It never selects a winner. For a standalone conversion the caller must specify the treatment.
+The web editor enables **Auto-select strategy** on new imports. CLI and API conversions default to `auto` when the caller omits the strategy. A single paint resolves to Union. Different opacity levels of the same color count as separate paints. The `candidates` command proposes drafts for review and records failures under `skipped`. It never selects a winner.
 
+- `auto` compares validated Union, suggested Cutout and both Gap placements. The API accepts `'auto'` in `Options.strategy`. The report's `strategy` always identifies the applied treatment (`union`, `cutout` or `gap`). Only automatic selection adds `auto.scores`, `auto.confidence` and `auto.reason`. See [automatic selection](monochrome.md#automatic-selection).
 - `union` merges all nonzero paint as solid regions, including white. The original `--monochrome` option is an alias.
 - `cutout` subtracts the visible regions of all selected paints from the union in one operation. Process the painted layers from top to bottom, masking each by the layers above. Removing a visible region exposes transparency, even when there was another color underneath. Preserve later overpainting. Refit the remaining geometry. The browser and `candidates` suggest removing paints that never reach the outside edge. To estimate this edge, label visible regions by paint on a padded 512 × 512 grid and traverse transparent pixels connected to the frame through shared sides. Ignore enclosed holes. When one paint covers more than half of the exterior, also consider other edge paints that share a boundary with it. Compare their colors with the enclosed paints in Oklab. Represent each paint by the mean of its stop coordinates and the largest distance from this mean to any stop. A solid has radius zero. Include a matching edge paint when the center distance plus both radii is at most 0.06 and both paints are at least 0.14 from the dominant paint after subtracting radii. These thresholds are heuristics. Skip color matching for unresolved `currentColor` values. If every paint touches the exterior, prefer the topmost visible paint covering at most half that edge. Subpixel details can change the suggestion. Apply the selected cutout to the original vector regions. Direct conversion requires at least one `--color`. Repeat it for additional paints. Each selected paint must have a visible region, and at least one visible paint must remain.
 - `gap` separates visible regions with a transparent band. The default width is 0.5 output units. Convert that width to source units using the original fitted scale. Miter joins, very close edges and refitting can affect the final width. Check small islands and acute corners visually.
 
 ### Gap placement
 
-- `centered` groups visible regions by color. Subtract the centered strokes of the other colors, each with stroke width equal to the requested gap. Each side of a straight boundary loses half the gap. This is the CLI default and preserves previous shared links.
-- `layered` follows SVG paint order, with the last paint on top. Keep visible pieces in order even when a color repeats. For each piece, subtract the outlines of higher, differently colored visible pieces. A centered stroke of twice the requested gap places the full width outside the upper piece. Use the original visible contours to avoid compounding cuts across the stack. The web app starts with this mode.
+- `centered` groups visible regions by color. Subtract the centered strokes of the other colors, each with stroke width equal to the requested gap. Each side of a straight boundary loses half the gap. This is the default for `--strategy gap`, `candidates` and older shared links without a gap mode.
+- `layered` follows SVG paint order, with the last paint on top. Keep visible pieces in order even when a color repeats. For each piece, subtract the outlines of higher, differently colored visible pieces. A centered stroke of twice the requested gap places the full width outside the upper piece. Use the original visible contours to avoid compounding cuts across the stack.
 - Both modes leave boundaries between matching paints intact. Request review if no neighboring colors can be separated or if the cut erases an entire region being processed.
 
 ## Conversion and visual checks
@@ -75,7 +76,7 @@ The Node.js and browser APIs expose `splitAreas(d, size, {order})` and `splitAre
 
 `splitAreas` uses resvg for this check. `splitAreasCanvas` uses `@napi-rs/canvas` in Node.js and `OffscreenCanvas` in browsers. Rasterization can affect the review decision near the threshold. Both functions preserve the same geometry and order for accepted paths in a given runtime.
 
-Ordering applies within each group of siblings. It changes the sequence of the strings without changing their geometry. Use the returned order when assigning colors. An array index can refer to a different area after a new conversion or a change of order.
+Order occupied holes by their contour centroids, then order the islands in each hole independently. Apply the selected order at every level and finish each subtree before its next sibling. Holes stay in the parent path and receive no index. Ordering changes the sequence of the strings without changing their geometry. Use the returned order when assigning colors. An array index can refer to a different area after a new conversion or a change of order.
 
 #### How Auto chooses an order
 

@@ -80,11 +80,15 @@ await test('convert primitives and preserve aspect ratio under compact profile',
 
 	t.assert.throws(() => validate(output, generic), /SER-001/u);
 });
-await test('multiple colors need a decision, including white foreground', (t: test.TestContext) => {
+await test('default selection preserves a white foreground as a cutout and monochrome forces union', (t: test.TestContext) => {
 	const xml = fixture('two-colors');
 	t.assert.deepStrictEqual(inspect(xml).colors, ['#2658ee', '#ffffff']);
-	t.assert.throws(() => convert(xml, generic), Review);
-	const {output} = convert(xml, generic, {monochrome: true});
+	const automatic = convert(xml, generic);
+	t.assert.strictEqual(automatic.report.auto?.strategy, 'cutout');
+	t.assert.strictEqual(alpha(automatic.output, 12, 12), 0);
+	const {output, report} = convert(xml, generic, {monochrome: true});
+	t.assert.strictEqual(report.strategy, 'union');
+	t.assert.strictEqual(report.auto, undefined);
 	t.assert.strictEqual(alpha(output, 12, 12), 255);
 });
 await test('unsupported effects and external content stop before conversion', (t: test.TestContext) => {
@@ -204,10 +208,12 @@ await test('CLI handles custom profiles and protects existing files', (t: test.T
 });
 await test('CLI distinguishes review from failure and keeps stdout clean', (t: test.TestContext) => {
 	t.assert.strictEqual(cli('inspect', 'fixtures/two-colors.svg').status, 2);
-	const review = cli('convert', 'fixtures/two-colors.svg');
+	const review = cli('convert', 'fixtures/overlap.svg', '--profile', 'simple-icons');
 	t.assert.strictEqual(review.status, 2);
 	t.assert.strictEqual(review.stdout, '');
-	const success = cli('convert', 'fixtures/overlap.svg');
+	const success = cli('convert', 'fixtures/two-colors.svg');
 	t.assert.strictEqual(success.status, 0);
+	const report = JSON.parse(success.stderr) as ReturnType<typeof convert>['report'];
+	t.assert.strictEqual(report.auto?.strategy, 'cutout');
 	validate(success.stdout, generic);
 });

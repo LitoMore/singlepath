@@ -331,7 +331,8 @@ await test('layered keeps identical colors on opposite sides of the middle layer
 
 await test('ambiguous and impossible choices do not silently fall back to union', (t: test.TestContext) => {
 	for (const options of [
-		{},
+		{color: 'red'},
+		{gapMode: 'centered'},
 		{strategy: 'cutout'},
 		{strategy: 'cutout', color: '#123'},
 		{strategy: 'gap', gap: 0},
@@ -454,4 +455,57 @@ await test('CLI reuses the inspected opacity key to cut out the duotone camera f
 	t.assert.strictEqual(report.color, colors[0]);
 	t.assert.ok(report.alphaDifference > 0.1);
 	t.assert.ok(report.optimizationDifference <= 0.005);
+});
+
+await test('auto selects a validated treatment and reports the choice without changing manual conversion', (t: test.TestContext) => {
+	for (const [name, strategy, gapMode] of [
+		['cells', 'union', undefined],
+		['duotone', 'cutout', undefined],
+		['two-colors', 'cutout', undefined],
+		['layers', 'gap', 'layered'],
+	] as const) {
+		const input = readFileSync('fixtures/' + name + '.svg', 'utf8');
+		const {output, report} = convert(input, p);
+		const explicit = convert(input, p, {strategy: 'auto'});
+		t.assert.strictEqual(output, explicit.output);
+		t.assert.deepStrictEqual(report, explicit.report);
+		t.assert.strictEqual(report.strategy, strategy);
+		t.assert.strictEqual(report.gapMode, gapMode);
+		t.assert.strictEqual(report.auto?.strategy, strategy);
+		t.assert.ok(report.auto?.reason);
+		const manual = convert(input, p, {strategy, gapMode, color: report.color});
+		t.assert.strictEqual(output, manual.output);
+		t.assert.strictEqual(manual.report.auto, undefined);
+	}
+});
+
+await test('auto distinguishes neighbors, near-identical shades and isolated dots inside a hole', (t: test.TestContext) => {
+	const adjacent = svg('<path fill="#123456" d="M0 0H12V24H0Z"/><path fill="#aa3322" d="M12 0H24V24H12Z"/>');
+	const options = {strategy: 'auto'};
+	const {report} = convert(adjacent, p, options);
+	t.assert.strictEqual(report.strategy, 'gap');
+	t.assert.strictEqual(report.gapMode, 'centered');
+	t.assert.strictEqual(convert(adjacent.replace('#aa3322', '#123457'), p, options).report.strategy, 'union');
+	const frame = '<path fill="#123456" d="M0 0H24V24H0ZM4 4V20H20V4Z"/>';
+	const dot = '<circle cx="12" cy="12" r="2" fill="white"/>';
+	const isolated = convert(svg(frame + dot), p, options);
+	t.assert.strictEqual(isolated.report.strategy, 'union');
+	t.assert.strictEqual(alpha(isolated.output, 12, 12), 255);
+	const shared = convert(svg(frame + dot + '<circle cx="12" cy="2" r="1" fill="white"/>'), p, options);
+	t.assert.strictEqual(shared.report.strategy, 'gap');
+	t.assert.strictEqual(alpha(shared.output, 12, 12), 255);
+});
+
+await test('CLI auto reports its chosen treatment and rejects conflicting overrides', (t: test.TestContext) => {
+	const result = cli('convert', 'fixtures/layers.svg', '--strategy', 'auto');
+	t.assert.strictEqual(result.status, 0);
+	const {strategy, gapMode, auto} = JSON.parse(result.stderr) as ReturnType<typeof convert>['report'];
+	t.assert.strictEqual(strategy, 'gap');
+	t.assert.strictEqual(gapMode, 'layered');
+	t.assert.ok((auto?.scores['gap-layered'] ?? 0) > 0);
+	validate(result.stdout, p);
+	t.assert.throws(() => convert(fixture, p, {strategy: 'auto', monochrome: true}), /alias/u);
+	for (const options of [{gapMode: 'centered'}, {color: 'red'}]) {
+		t.assert.throws(() => convert(fixture, p, {...options, strategy: 'auto'}), /Auto chooses/u);
+	}
 });

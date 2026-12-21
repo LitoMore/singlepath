@@ -16,7 +16,7 @@ import {
 } from './runtime.ts';
 import {transform, Review, validPath} from './input.ts';
 import {bounds} from './profile.ts';
-import {suggestCutout} from './cutout.ts';
+import {paintMap, suggestCutout} from './cutout.ts';
 import {areas} from './winding.ts';
 
 const caps: Record<string, StrokeCap> = {
@@ -228,6 +228,48 @@ function clippedLayers(paths: ReturnType<typeof outlines>) {
 	return layers;
 }
 
+export function analyzePaints(source: Source) {
+	const layers = clippedLayers(outlines(source.parts, 5));
+	const visible = regions(layers);
+	const silhouette = merge(visible.map(layer => layer.shape));
+	const box = bounds(silhouette.toSVGString());
+	const map = paintMap(visible, box, new Set(visible.map(layer => layer.color)));
+	// Separate original paint masks retain overlap hidden by the top layer.
+	const original = byColor(layers);
+	const masks = Array.from(original.values(), shape => shape.toSVGString());
+
+	// The guide draws the curves before native paths are released. Keep this
+	// extra geometry work out of ordinary conversions and scoring.
+	function diagram(contacts: Array<[number, number]>) {
+		const visiblePaints = byColor(visible);
+		const width = 5 * Math.max(box.w, box.h) / (map.size - 4);
+		const strokes = map.paints.map(paint => border(visiblePaints.get(paint)!, width));
+		const shared = contacts.map(([a, b]) => combine(strokes[a], strokes[b], PathOp.Intersect));
+		const overlaps = [];
+		let covered: Path2D | undefined;
+		for (const shape of original.values()) {
+			if (covered) {
+				overlaps.push(combine(shape, covered, PathOp.Intersect));
+				covered = combine(covered, shape);
+			} else {
+				covered = shape;
+			}
+		}
+
+		return {
+			matrix: map.matrix,
+			width,
+			outline: winding(silhouette),
+			overlap: overlaps.length > 0 ? winding(merge(overlaps)) : '',
+			seams: shared.length > 0 ? winding(merge(shared)) : '',
+			regions: map.paints.map(paint => winding(visiblePaints.get(paint)!)),
+			layers: layers.filter(({color}) => visiblePaints.has(color)).map(({color, shape}) => ({paint: map.paints.indexOf(color), d: winding(shape)})),
+		};
+	}
+
+	return {...map, masks, diagram};
+}
+
 export function geometry(
 	source: Source,
 	p: Profile,
@@ -286,7 +328,7 @@ export function geometry(
 		if (strategy === 'cutout') {
 			if (color === undefined) {
 				const proposed = new Set(
-					suggestCutout(visible, box, visibleColors, source.gradients),
+					suggestCutout(paintMap(visible, box, visibleColors), source.gradients),
 				);
 				const ordered = source.colors.filter(paint => proposed.has(paint));
 				color = ordered.length === 1 ? ordered[0] : ordered;

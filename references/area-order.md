@@ -16,7 +16,11 @@ Open [How sorting works](https://litomore.github.io/singlepath/#how-sorting-work
              7
 ```
 
-The [area splitter](specification.md#splitting-and-ordering-areas) supplies one path per filled island, including its holes. Only areas sharing a parent compete for the next number. After numbering an area, Singlepath visits the islands inside its holes before moving to its next sibling. A group of one needs no sorting.
+The [area splitter](specification.md#splitting-and-ordering-areas) supplies one path per filled island, including its holes. Holes determine grouping and stay in the parent path. Only filled areas receive numbers.
+
+## Which points are sorted together?
+
+Apply the six steps independently to each group. Start with the top-level filled areas. After visiting a filled area, order its occupied holes, then visit the filled areas directly inside each hole in turn. Auto can choose reading order for the holes and clockwise order for the contents of one hole. A group of one needs no comparison.
 
 ## 1. Centroids
 
@@ -40,6 +44,8 @@ $$
 
 Sum each contour separately, closing its last edge back to its first vertex. Outer edges and hole edges wind in opposite directions, so holes subtract from both the area and the weighted sum.
 
+When sorting occupied holes, apply the same formula to each hole contour alone. Reversing the winding changes the signs of both the numerator and denominator, leaving the centroid unchanged. Moving an island within its hole therefore keeps the hole’s position in the sequence fixed.
+
 **Bloom.** The petal immediately clockwise from the top has 38 sampled edges. Its area is about 28.278 square units. The two components of the weighted sum give
 
 $$
@@ -49,10 +55,10 @@ $$
 
 ## 2. Center
 
-For $n$ sibling areas, take the mean of their centroids.
+For the current group $G$, let $n = |G|$ count its areas or its occupied holes. Take the mean of their centroids. Recompute this center for each new group.
 
 $$
-C = (C_x,C_y) = \frac{1}{n}\sum_{j=1}^{n}P_j.
+C(G) = (C_x,C_y) = \frac{1}{n}\sum_{j=1}^{n}P_j.
 $$
 
 Within one shape, filled area determines the balance point. Across shapes, each centroid gets one vote. This keeps the larger bottom-right square in **Grid** from pulling the center toward itself. Translating the entire icon moves $C$ by the same amount, leaving relative distances and angles unchanged.
@@ -139,12 +145,12 @@ At 1.30 the top dot gives $|6.8623/7.8383-1|\approx 0.1245$. Only the radius err
 
 **Clockwise and counterclockwise.** Use the signed angles from **atan2** to find the smallest absolute angle $a$. Among points with $|\theta_i| \le a + 0.02 \cdot \delta$, take the last in ascending angle order. This favors the right side of twelve o’clock in a near tie. For Bloom the tolerance is 0.6°. Follow the requested direction, wrap around once, then append central points in reading order. Explicit circular orders skip the regularity checks in step 5.
 
-**Reading order.** Sort by increasing $y$, breaking ties by $x$. The highest remaining centroid anchors a row. Let $h$ be the height of its sampled outer contour. Include every subsequent centroid satisfying
+**Reading order.** Sort by increasing $y$, breaking ties by $x$. The highest remaining centroid anchors a row. Let $h$ be the height of the anchor’s sampled contour. For a filled area, use its outer contour. For a hole, use the hole contour itself. Include every subsequent centroid satisfying
 
 $$
 y_j - y_{\mathrm{anchor}} \le 0.40 \cdot h.
 $$
 
-Sort that row by $x$, then $y$, then internal area ID. Repeat with the remaining points. The anchor stays fixed. If the anchor has height 5 and the centroid y-coordinates are 4, 6 and 8, the first row ends at 6. Comparing each point only to its immediate predecessor would incorrectly chain all three into one row.
+Sort that row by $x$, then $y$, then internal area or contour ID. Repeat with the remaining points. The anchor stays fixed. If the anchor has height 5 and the centroid y-coordinates are 4, 6 and 8, the first row ends at 6. Comparing each point only to its immediate predecessor would incorrectly chain all three into one row.
 
 **Split order** in the guide shows the sequence before visual ordering. The splitter processes larger contours first to identify holes. Tiny area differences between nearly identical petals can therefore scatter the initial numbers. The public choices are `auto`, `clockwise`, `counterclockwise` and `reading`. See the [API examples](../README.md#style-disconnected-areas) and [ordering tests](../test/areas.test.ts).

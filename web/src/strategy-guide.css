@@ -1,0 +1,245 @@
+.studyLesson {
+	--outline: #069670;
+	--seams: #3062f6;
+	--overlap: #ff9f31;
+}
+[data-theme='dark'] .studyLesson {
+	--outline: #53ddb1;
+	--seams: #87acff;
+	--overlap: #ffc05c;
+}
+.studyBoard {
+	position: relative;
+	container-type: size;
+	overflow: hidden;
+}
+.studyMap,
+.studyMove {
+	position: relative;
+	width: min(80cqw, 78cqh);
+	aspect-ratio: 1;
+}
+.studyPaint {
+	transition: opacity 180ms ease-out;
+}
+.studyPaint path {
+	opacity: clamp(.16, (var(--sortTime) - var(--start)) * 3, 1);
+}
+.studyEdges {
+	opacity: min(1, var(--sortTime) * 3);
+}
+.studyMove svg {
+	touch-action: none;
+	cursor: ew-resize;
+}
+.studyMove span {
+	display: block;
+	text-align: center;
+	margin-top: -8%;
+	font-size: 12px;
+	color: var(--sub);
+}
+.studySwatch {
+	display: flex;
+	justify-content: start;
+	padding: 10px 6px;
+	border-radius: 5px;
+}
+.studySwatch strong {
+	margin-left: auto;
+}
+.studySwatch:hover,
+.studySwatch[aria-pressed='true'] {
+	background: var(--soft);
+	color: var(--accent);
+}
+.studySwatch[aria-pressed='false'] svg {
+	visibility: hidden;
+}
+.studySwatch i {
+	width: 14px;
+	height: 14px;
+	border-radius: 4px;
+	box-shadow: inset 0 0 0 1px #80808045;
+}
+.studyCompare {
+	width: min(92cqw, 108cqh);
+	height: 92cqh;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	grid-template-rows: 1fr 1fr;
+	gap: 10px;
+}
+.studyCompare button,
+.studyChart button {
+	background: var(--card);
+	border-radius: 10px;
+	border: 1px solid var(--line);
+	display: grid;
+	align-items: center;
+	padding: 12px;
+	font-weight: 550;
+	font-size: 13px;
+}
+.studyCompare button {
+	grid-template-rows: minmax(0, 1fr) auto auto;
+	justify-items: center;
+	gap: 7px;
+	min-height: 0;
+}
+.studyCompare button:is(:hover, [aria-pressed='true']),
+.studyChart button:is(:hover, [aria-pressed='true']) {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
+}
+.studyCompare button > svg {
+	max-width: 86%;
+	max-height: 22cqh;
+	opacity: min(1, 0.2 + var(--sortTime) * 2);
+}
+.studyCompare span {
+	display: flex;
+	align-items: center;
+	gap: 13px;
+}
+.studyCompare span svg,
+.studyChart svg {
+	width: revert;
+	height: revert;
+}
+.studyCheck {
+	font-size: 13px;
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	cursor: pointer;
+}
+.studyCheck input {
+	accent-color: var(--blue);
+}
+.studyChart {
+	width: min(86cqw, 390px);
+	display: grid;
+	gap: min(3cqh, 12px);
+}
+.studyChart button {
+	grid-template-columns: auto 1fr auto;
+	gap: 6px 14px;
+	text-align: left;
+}
+.studyChart svg {
+	grid-row: span 2;
+}
+.studyTrack {
+	grid-column: 2/-1;
+	height: 7px;
+	background: var(--line);
+	border-radius: 8px;
+}
+.studyTrack i {
+	display: block;
+	height: 100%;
+	background: var(--accent);
+	border-radius: inherit;
+	transform-origin: left;
+	transform: scaleX(clamp(0, (var(--sortTime) - var(--delay)) * 1.7, 1));
+}
+.studyChart button:not([aria-pressed='true']) i {
+	opacity: .5;
+}
+.studyChart strong {
+	color: var(--accent);
+}
+.studyConfidence::first-letter {
+	text-transform: uppercase;
+}
+.studyWinner {
+	display: grid;
+	justify-items: center;
+	gap: 6px;
+}
+.studyWinner svg {
+	width: min(54cqw, 53cqh);
+	height: min(54cqw, 53cqh);
+	margin-bottom: min(5cqh, 20px);
+	opacity: min(1, .12 + var(--sortTime) * 2);
+}
+.studyWinner strong {
+	font-size: 18px;
+}
+.studyWinner span {
+	font-weight: 600;
+	color: var(--accent);
+}
+.studyLesson .sortSteps button {
+	flex: 1;
+}
+.studyLesson .sortSteps button:nth-child(2) {
+	flex: 1.35;
+}
+@container (height < 340px) {
+	.studyCompare {
+		width: 95cqw;
+		height: 93cqh;
+		gap: 5px;
+	}
+	.studyCompare button {
+		padding: 6px;
+		gap: 3px;
+		grid-template-columns: 1fr 1fr;
+		grid-template-rows: minmax(0, 1fr) auto;
+		font-size: 11px;
+	}
+	.studyCompare button > svg {
+		grid-row: span 2;
+		max-height: 28cqh;
+	}
+	.studyChart {
+		width: min(94cqw, 420px);
+		gap: 1.8cqh;
+	}
+	.studyChart button {
+		font-size: 12px;
+		padding: min(2cqh, 7px) 10px;
+		gap: 3px 10px;
+	}
+	.studyChart svg {
+		width: min(13cqh, 27px);
+		height: min(13cqh, 27px);
+	}
+	.studyTrack {
+		height: 4px;
+	}
+	.studyMove span {
+		font-size: 11px;
+		text-wrap: nowrap;
+		position: absolute;
+		left: 50%;
+		transform: translateX(-50%);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.studyPaint {
+		transition: none;
+	}
+}
+.studyCompare b {
+	color: var(--ink);
+	font-weight: 550;
+}
+@container (height < 340px) {
+	.studyCompare b {
+		grid-column: 1/-1;
+	}
+	.studyCompare button > svg {
+		grid-row: 1;
+	}
+	.studyCompare small {
+		grid-column: 1/-1;
+	}
+}
+@media (max-width: 540px) {
+	.studyLesson .sortSteps button:nth-child(3) {
+		flex: 1.15;
+	}
+}

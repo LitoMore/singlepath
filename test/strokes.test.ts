@@ -62,6 +62,8 @@ await test('straight stroke segments have no implicit fill, but open shapes can 
 	}
 
 	for (const d of ['M2 2H22V12', 'M2 2Q4 20 22 12', 'M2 2H22M2 12H22V22']) {
-		t.assert.throws(() => convert(svg('<path d="' + d + '"/>'), profile, {title: 'Shape'}), /Multiple paints/u);
+		const {report} = convert(svg('<path d="' + d + '"/>'), profile, {title: 'Shape'});
+		t.assert.deepStrictEqual(report.colors, ['#000000', 'currentColor']);
+		t.assert.strictEqual(report.auto?.strategy, 'gap');
 	}
 });

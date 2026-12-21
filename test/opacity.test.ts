@@ -37,7 +37,9 @@ await test('union flattens constant opacity and checks geometry independently', 
 await test('duotone opacity is a selectable paint for cutout and gap', (t: test.TestContext) => {
 	const xml = svg('<g fill="currentColor"><rect width="24" height="24" opacity=".2"/><circle cx="12" cy="12" r="6"/></g>');
 	t.assert.deepStrictEqual(inspect(xml).colors, ['currentColor@0.2', 'currentColor']);
-	t.assert.throws(() => convert(xml, profile), /Multiple paints/u);
+	const automatic = convert(xml, profile);
+	t.assert.strictEqual(automatic.report.auto?.strategy, 'cutout');
+	t.assert.strictEqual(automatic.report.color, 'currentColor');
 	const {before, output} = convert(xml, profile, {strategy: 'cutout', color: 'currentColor'});
 	t.assert.strictEqual(alpha(before, 1), 51);
 	t.assert.strictEqual(alpha(before), 255);

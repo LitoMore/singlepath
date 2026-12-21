@@ -48,6 +48,18 @@ function paintRange(paint: string, gradients: Source['gradients']) {
 	return {center, radius};
 }
 
+export function similarPaints(a: string, b: string, source: Source) {
+	const first = source.translucent[a];
+	const second = source.translucent[b];
+	if (Math.abs((first?.opacity ?? 1) - (second?.opacity ?? 1)) > 0.06) {
+		return false;
+	}
+
+	const left = paintRange(first?.paint ?? a, source.gradients);
+	const right = paintRange(second?.paint ?? b, source.gradients);
+	return left !== null && right !== null && distance(left.center, right.center) + left.radius + right.radius <= 0.06;
+}
+
 function includeSimilar(
 	paints: string[],
 	inside: string[],
@@ -109,14 +121,13 @@ function includeSimilar(
 	return [...inside, ...extra];
 }
 
-// Only the suggestion is sampled. Cutout itself still uses the vector regions.
+// Only treatment selection is sampled. Cutout itself still uses the vector regions.
 // Use a unique solid ID for each paint so repeated colors and gradients work
 // identically, regardless of the brightness or direction of a gradient.
-export function suggestCutout(
+export function paintMap(
 	visible: Layer[],
 	box: {w: number; h: number; cx: number; cy: number},
 	visibleColors: Set<string>,
-	gradients: Source['gradients'],
 ) {
 	const paints = [...visibleColors];
 	const ids = new Map(paints.map((paint, i) => [paint, i + 1]));
@@ -144,6 +155,15 @@ export function suggestCutout(
 		seen[id] = 1;
 	}
 
+	return {
+		paints, labels, seen, size, matrix,
+	};
+}
+
+export function suggestCutout(
+	{paints, labels, seen, size}: ReturnType<typeof paintMap>,
+	gradients: Source['gradients'],
+) {
 	// Flood only the transparent background connected to the frame. Existing
 	// holes in the artwork must not count as exterior edges.
 	const queue = new Uint32Array(labels.length);

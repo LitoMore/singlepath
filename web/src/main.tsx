@@ -24,7 +24,6 @@ import {
 	FileCode2,
 	Link2,
 	Globe,
-	Grid2X2,
 	LoaderCircle,
 	Maximize2,
 	Moon,
@@ -43,6 +42,7 @@ import {CopyGuideLink, copyLink} from './copy-link.tsx';
 import {useNotice} from './use-notice.ts';
 import {Modal} from './modal.tsx';
 import {Areas} from './areas.tsx';
+import {PreviewTools, type Background} from './preview-tools.tsx';
 import {examples} from './examples.ts';
 import type {IconSource} from './iconify.tsx';
 import {useConversion} from './use-conversion.ts';
@@ -55,7 +55,10 @@ import type {
 import './style.css';
 
 const SortingGuide = lazy(async () => import('./sorting-guide.tsx'));
-const sortingHash = '#how-sorting-works';
+const StrategyGuide = lazy(async () => import('./strategy-guide.tsx'));
+const guideHashes = {sorting: '#how-sorting-works', strategy: '#how-strategy-selection-works'};
+type Lesson = keyof typeof guideHashes;
+const linkedLesson = (hash: string) => (Object.keys(guideHashes) as Lesson[]).find(key => guideHashes[key] === hash);
 
 const IconifyPicker = lazy(async () => {
 	try {
@@ -70,8 +73,7 @@ function IconifyUnavailable() {
 }
 
 type DialogKind =
-	'import' | 'paste' | 'url' | 'iconify' | 'guide' | 'skill' | 'zoom' | 'checks' | 'code' | 'sorting';
-type Background = 'dots' | 'white' | 'dark' | 'grid';
+	'import' | 'paste' | 'url' | 'iconify' | 'guide' | 'skill' | 'zoom' | 'checks' | 'code' | Lesson;
 const labels = {
 	original: 'Original',
 	union: 'Union',
@@ -209,7 +211,8 @@ function SkillSnippet({
 
 function App() {
 	const parameters = useMemo(() => new URLSearchParams(location.search), []);
-	const startStrategy = strategies.find(s => s === parameters.get('strategy')) ?? 'gap';
+	const startStrategy = strategies.find(s => s === parameters.get('strategy'))
+		?? (parameters.has('url') && parameters.get('strategy') !== 'auto' ? 'gap' : 'auto');
 	const [file, setFile] = useState({
 		name: first,
 		xml: examples[first],
@@ -221,28 +224,30 @@ function App() {
 	const [precision, setPrecision] = useState(0);
 	const [cutout, setCutout] = useState<string[]>();
 	const [gap, setGap] = useState(Math.min(3, Math.max(0.1, Number(parameters.get('gap')) || 0.5)));
-	const [gapMode, setGapMode] = useState<GapMode>(
+	const [manualGap, setGapMode] = useState<GapMode>(
 		parameters.get('gapMode') === 'centered'
 		|| (!parameters.has('gapMode') && parameters.has('url'))
 			? 'centered'
 			: 'layered',
 	);
-	const [strategy, choose] = useState<Strategy>(startStrategy);
+	const [selection, setSelection] = useState<Strategy | 'auto'>(startStrategy);
+	const isAutomatic = selection === 'auto';
 	const [bg, setBg] = useState<Background>('dots');
 	const [dark, setDark] = useState(
 		() => localStorage.getItem('theme') === 'dark',
 	);
 	const [codeType, setCodeType] = useState<'SVG' | 'Path data'>('SVG');
-	const isSortingLink = location.hash === sortingHash;
-	const [modal, open] = useState<DialogKind | undefined>(parameters.has('url') ? 'url' : (isSortingLink ? 'sorting' : undefined));
+	const linked = linkedLesson(location.hash);
+	const [modal, open] = useState<DialogKind | undefined>(parameters.has('url') ? 'url' : linked);
 	const [isAreasTab, setAreasTab] = useState(modal === 'sorting');
-	const pendingGuideFocus = useRef(false);
+	const lesson = modal === 'sorting' || modal === 'strategy' ? modal : undefined;
+	const pendingGuideFocus = useRef<Lesson | undefined>(undefined);
 	const focusGuide = useCallback<RefCallback<HTMLButtonElement>>(button => {
-		if (!button || !pendingGuideFocus.current) {
+		if (!button || pendingGuideFocus.current !== button.dataset.lesson) {
 			return;
 		}
 
-		pendingGuideFocus.current = false;
+		pendingGuideFocus.current = undefined;
 		button.focus({preventScroll: true});
 		button.scrollIntoView({block: 'center'});
 	}, []);
@@ -262,16 +267,24 @@ function App() {
 			cutout,
 			precision,
 			gap,
-			gapMode,
+			gapMode: manualGap,
+			isAutomatic,
 			profile,
 		}),
-		[file, title, cutout, precision, gap, gapMode, profile],
+		[file, title, cutout, precision, gap, manualGap, isAutomatic, profile],
 	);
 	useEffect(() => {
 		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 		localStorage.setItem('theme', dark ? 'dark' : 'light');
 	}, [dark]);
-	const {result, error, loading, clear, requestAreas} = useConversion(settings);
+	const {result, error, loading, clear, requestAreas, requestStudy} = useConversion(settings);
+	const strategy = isAutomatic ? result?.auto?.strategy ?? 'union' : selection;
+	const gapMode = isAutomatic ? result?.gapMode ?? manualGap : manualGap;
+	function choose(value: Strategy, placement = gapMode) {
+		setGapMode(placement);
+		setSelection(value);
+	}
+
 	const selectedPaints =
 		cutout?.filter(paint => result?.colors.includes(paint) ?? false)
 		?? result?.cutout
@@ -292,11 +305,15 @@ function App() {
 	const dimensions = profile === 'compact' ? 16 : 24;
 	useEffect(() => {
 		function followHash(event: HashChangeEvent) {
-			if (!modal && location.hash === sortingHash) {
-				setAreasTab(true);
-				open('sorting');
-			} else if (modal === 'sorting' && new URL(event.oldURL).hash === sortingHash) {
-				pendingGuideFocus.current = true;
+			const next = linkedLesson(location.hash);
+			if ((!modal || lesson) && next) {
+				if (next === 'sorting') {
+					setAreasTab(true);
+				}
+
+				open(next);
+			} else if (lesson && linkedLesson(new URL(event.oldURL).hash) === lesson) {
+				pendingGuideFocus.current = lesson;
 				open(undefined);
 			}
 		}
@@ -305,11 +322,11 @@ function App() {
 		return () => {
 			globalThis.removeEventListener('hashchange', followHash);
 		};
-	}, [modal]);
+	}, [modal, lesson]);
 	const close = () => {
-		if (modal === 'sorting' && location.hash === sortingHash) {
+		if (lesson && linked === lesson) {
 			history.replaceState(history.state, '', location.pathname + location.search);
-			pendingGuideFocus.current = true;
+			pendingGuideFocus.current = lesson;
 		}
 
 		request.current?.abort();
@@ -331,7 +348,7 @@ function App() {
 		setProfile('generic');
 		setCutout(undefined);
 		setTitle(file.title);
-		choose(result?.colors.length === 1 ? 'union' : 'gap');
+		setSelection('auto');
 	}
 
 	function load(xml: string, name: string, url = '') {
@@ -389,7 +406,7 @@ function App() {
 				? [...new Set(sharedColors.filter(Boolean))]
 				: undefined,
 		);
-		choose(isShared ? startStrategy : 'gap');
+		setSelection(isShared ? startStrategy : 'auto');
 		setAreasTab(false);
 		setCodeType('SVG');
 		close();
@@ -508,7 +525,7 @@ function App() {
 		const url = new URL(location.pathname, location.origin);
 		url.search = new URLSearchParams({
 			url: file.url,
-			strategy,
+			strategy: selection,
 			gap: String(gap),
 			gapMode,
 			precision: String(precision),
@@ -519,7 +536,7 @@ function App() {
 			url.searchParams.append('color', '');
 		}
 
-		for (const paint of selectedPaints) {
+		for (const paint of isAutomatic ? [] : selectedPaints) {
 			url.searchParams.append('color', paint);
 		}
 
@@ -538,15 +555,15 @@ function App() {
 
 	useEffect(() => {
 		if (
-			result?.colors.length === 1
-			|| (strategy !== 'cutout'
-				&& result?.variants.union
-				&& !result.variants.cutout
-				&& !result.variants.gap)
+			!isAutomatic && (result?.colors.length === 1
+				|| (strategy !== 'cutout'
+					&& result?.variants.union
+					&& !result.variants.cutout
+					&& !result.variants.gap))
 		) {
-			choose('union');
+			setSelection('union');
 		}
-	}, [result, strategy]);
+	}, [result, strategy, isAutomatic]);
 	// An SVG loaded as an image cannot inherit the page's currentColor.
 	// Set it on the preview root so explicit fills and gradients stay intact.
 	const original = bg === 'dark' || (dark && bg === 'dots')
@@ -625,35 +642,6 @@ function App() {
 						</button>
 					);
 			})}
-		</div>
-	);
-	const controls = (
-		<div className='group viewTools'>
-			{(['dots', 'white', 'grid', 'dark'] as const).map(v => (
-				<button
-					key={v}
-					title={v === 'grid' ? 'Transparency grid' : v + ' background'}
-					aria-label={v + ' background'}
-					aria-pressed={bg === v}
-					onClick={() => {
-						setBg(v);
-					}}
-					className={'swatch ' + v}
-				>
-					{v === 'dots' && <Grid2X2 size={14} />}
-				</button>
-			))}
-			<i className='sep' />
-			<button
-				className='plain square'
-				title='Enlarge previews'
-				aria-label='Enlarge previews'
-				onClick={() => {
-					open('zoom');
-				}}
-			>
-				<Maximize2 />
-			</button>
 		</div>
 	);
 	const codeBlock = <CodeBlock text={code} />;
@@ -816,7 +804,28 @@ function App() {
 							)}
 							{loading && <LoaderCircle className='spin' />}
 						</div>
-						{controls}
+						<PreviewTools
+							guideRef={modal ? undefined : focusGuide}
+							showGuide={() => {
+								open('strategy');
+							}}
+							bg={bg}
+							setBg={setBg}
+							isAutomatic={isAutomatic}
+							auto={result?.auto}
+							selection={strategy === 'gap' ? placements[gapMode].name + ' Gap' : labels[strategy]}
+							toggleAuto={() => {
+								if (isAutomatic) {
+									choose(strategy);
+								} else {
+									setCutout(undefined);
+									setSelection('auto');
+								}
+							}}
+							zoom={() => {
+								open('zoom');
+							}}
+						/>
 					</div>
 					{error
 						? (
@@ -921,7 +930,7 @@ function App() {
 											<button
 												type='button'
 												className='plain invert'
-												aria-label='Auto select cutout paints'
+												aria-label='Auto-select cutout paints'
 												title='Suggest cutouts by outline and color'
 												aria-pressed={cutout === undefined}
 												onClick={() => {
@@ -929,7 +938,7 @@ function App() {
 													choose('cutout');
 												}}
 											>
-												Auto
+												Auto-select paints
 											</button>
 											<button
 												type='button'
@@ -1001,8 +1010,7 @@ function App() {
 												aria-pressed={gapMode === mode}
 												disabled={result?.colors.length === 1}
 												onClick={() => {
-													setGapMode(mode);
-													choose('gap');
+													choose('gap', mode);
 												}}
 												title={placements[mode].hint}
 											>
@@ -1212,7 +1220,7 @@ function App() {
 			)}
 			{modal && (
 				<Modal
-					action={modal === 'sorting' && <CopyGuideLink hash={sortingHash} />}
+					action={lesson && <CopyGuideLink hash={guideHashes[lesson]} />}
 					title={
 						{
 							import: 'Import SVG',
@@ -1221,20 +1229,23 @@ function App() {
 							url: 'Import from URL',
 							guide: 'Quick guide',
 							sorting: 'How sorting works',
+							strategy: 'How strategy selection works',
 							skill: 'Use Singlepath with an AI agent',
 							zoom: 'Compare strategies',
 							checks: 'Validation details',
 							code: codeType,
 						}[modal]
 					}
-					className={modal === 'sorting' ? 'sorting' : (modal === 'zoom' || modal === 'code' ? 'wide' : '')}
+					className={lesson ? 'sorting' : (modal === 'zoom' || modal === 'code' ? 'wide' : '')}
 					onClose={close}
 				>
-					{modal === 'sorting' && (
+					{lesson && (
 						<Suspense fallback={<p role='status'>Loading examples…</p>}>
 							{!requestAreas && error
 								? <p role='alert'>The SVG engine is unavailable. Reload the page to try again.</p>
-								: <SortingGuide requestAreas={requestAreas} shouldAutoPlay={isSortingLink} />}
+								: (lesson === 'sorting'
+									? <SortingGuide requestAreas={requestAreas} shouldAutoPlay={linked === lesson} />
+									: <StrategyGuide requestStudy={requestStudy} shouldAutoPlay={linked === lesson} />)}
 						</Suspense>
 					)}
 					{modal === 'iconify' && (
@@ -1438,6 +1449,7 @@ function App() {
 							</p>
 							<h3>Choose a treatment</h3>
 							<p>
+								Auto-select strategy compares Union, Cutout and Gap at 16 and 24 px. Choose a preview to switch to manual selection.
 								Try the duotone camera in Import SVG. Cut out the 20% fill to keep
 								the lens and outline. Compare them with the solid Union preview.
 							</p>
@@ -1447,7 +1459,7 @@ function App() {
 							</p>
 							<p>
 								<strong>Cutout</strong> removes the visible parts of all
-								selected paints at once. Auto starts with enclosed paints and
+								selected paints at once. Auto-select paints starts with enclosed paints and
 								looks for matching shades along the edge of a contrasting
 								background. Click swatches to toggle them or use Invert to swap
 								the paints you keep and remove. Leave at least one paint

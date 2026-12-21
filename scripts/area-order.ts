@@ -1,12 +1,15 @@
 export type AreaOrder = 'auto' | 'clockwise' | 'counterclockwise' | 'reading';
 
-export type Area = {
+type Position = {
 	id: number;
-	parent?: number;
-	d: string;
 	x: number;
 	y: number;
 	height: number;
+};
+
+export type Area = Position & {
+	hole?: (Position & {parent: number}) | undefined;
+	d: string;
 };
 
 const turn = 2 * Math.PI;
@@ -16,9 +19,9 @@ export const limits = {
 	center: 0.2, radius: 0.12, gap: 0.25, alignment: 0.2, tie: 0.02, row: 0.4,
 };
 
-export function readingRows(parts: Area[]) {
+export function readingRows<T extends Position>(parts: T[]) {
 	const pending = parts.toSorted((a, b) => a.y - b.y || a.x - b.x);
-	const rows: Area[][] = [];
+	const rows: T[][] = [];
 	// Anchor each row once. Pairwise "close enough" comparisons are not transitive.
 	for (let i = 0; i < pending.length;) {
 		const anchor = pending[i];
@@ -34,12 +37,12 @@ export function readingRows(parts: Area[]) {
 	return rows;
 }
 
-function readingOrder(parts: Area[]) {
+function readingOrder<T extends Position>(parts: T[]) {
 	return readingRows(parts).flatMap(row => row.toSorted((a, b) => a.x - b.x || a.y - b.y || a.id - b.id));
 }
 
 // The guide displays these same measurements for each example.
-export function measureRing(parts: Area[]) {
+export function measureRing<T extends Position>(parts: T[]) {
 	const cx = mean(parts.map(p => p.x));
 	const cy = mean(parts.map(p => p.y));
 	const polar = parts.map(part => ({
@@ -77,7 +80,7 @@ export function measureRing(parts: Area[]) {
 	};
 }
 
-function aroundCenter(parts: Area[], order: AreaOrder) {
+function aroundCenter<T extends Position>(parts: T[], order: AreaOrder) {
 	const {center, regular, rim, core, nearest, pitch} = measureRing(parts);
 	if (!center || (order === 'auto' && !regular)) {
 		return;
@@ -95,16 +98,26 @@ export function orderAreas(parts: Area[], order: AreaOrder) {
 		throw new Error('Unknown area order.');
 	}
 
-	const groups = Map.groupBy(parts, part => part.parent);
+	const groups = Map.groupBy(parts, part => part.hole?.parent);
 
-	// Walk each enclosing area before the islands inside its holes.
-	function siblingsOf(parent?: number) {
-		const group = groups.get(parent) ?? [];
+	function sorted<T extends Position>(group: T[]) {
 		if (group.length < 2) {
 			return group;
 		}
 
 		return order === 'reading' ? readingOrder(group) : aroundCenter(group, order) ?? readingOrder(group);
+	}
+
+	// Holes control traversal but never become selectable areas themselves.
+	function siblingsOf(parent?: number) {
+		const group = groups.get(parent) ?? [];
+		if (parent === undefined || group.length < 2) {
+			return sorted(group);
+		}
+
+		const cells = Map.groupBy(group, part => part.hole!.id);
+		const holes = Array.from(cells.values(), islands => islands[0].hole!);
+		return sorted(holes).flatMap(hole => sorted(cells.get(hole.id)!));
 	}
 
 	const stack = siblingsOf().toReversed();

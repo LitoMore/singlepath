@@ -210,6 +210,7 @@ function AreaEditor({parts, svg, size, name, notify, guideRef, showSorting}: Edi
 							className='areaGuide'
 							aria-haspopup='dialog'
 							onClick={showSorting}
+							data-lesson='sorting'
 							aria-label='How sorting works'
 							title='How sorting works'
 						>

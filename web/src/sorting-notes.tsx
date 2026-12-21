@@ -233,6 +233,12 @@ export function MathNotes({data}: {data: Measurements}) {
 				'P = Σ[(Vᵢ + Vᵢ₊₁)sᵢ] / (6A)',
 				`(${format(mx)}, ${format(my)}) / ${format(6 * area)} ≈ (${format(p.x)}, ${format(p.y)})`,
 			)}
+			<h3>Shapes inside holes</h3>
+			<p>
+				Number the frame first. Order its occupied holes using each hole’s own contour for the centroid and height.
+				Then sort the shapes inside each hole as a separate group. Each group has its own center and Auto decision.
+				Finish one hole before moving to the next.
+			</p>
 			<h3>Testing the ring</h3>
 			<p>
 				Points closer than {rate(limits.center)} of the mean radius count as central. Compute the mean
@@ -254,7 +260,7 @@ export function MathNotes({data}: {data: Measurements}) {
 			<h3>Reading by row</h3>
 			<p>
 				Group points within {rate(limits.row)} of the topmost shape’s height below its centroid. Sort each
-				row by x. Only siblings are compared. An island inside a hole follows its enclosing shape.
+				row by x.
 			</p>
 			<small>Measurements use SVG units on a 24 × 24 canvas. Displayed values are rounded.</small>
 		</>

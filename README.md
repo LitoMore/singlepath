@@ -6,13 +6,15 @@ Convert an SVG icon into one monochrome `<path>`. Compare the result with the or
 
 [Open Singlepath](https://litomore.github.io/singlepath/), then drop in an SVG, paste markup, import a URL or choose **Pick from Iconify** to search or browse icon sets. Local files stay in your browser. The picker contacts Iconify for searches and icons. URL imports contact the source host, and shared links include the source URL and your settings.
 
-Try **Import SVG → layers**. Switch between three ways to handle color boundaries.
+Try **Import SVG → layers**. **Auto-select strategy** is on by default and selects **Layered Gap** for the overlapping shapes. Hover over the switch for the reason and confidence. Select a preview to switch to manual control. **Reset** turns automatic selection back on.
 
 | Option | What happens to the stacked shapes |
 | --- | --- |
 | **Union** | All three shapes merge into a solid silhouette. |
 | **Cutout** | Selected colors become transparent. |
 | **Gap** | A narrow opening separates the layers. |
+
+Open [How strategy selection works](https://litomore.github.io/singlepath/#how-strategy-selection-works) next to **Auto-select strategy**. Try **Move a shape** and drag the circle into the square. Compare the previews, select a score to see its breakdown and open **Show math** for the formulas.
 
 Try **Import SVG → duotone** to see a camera with a 20% fill. Singlepath outlines its strokes automatically. **Original** preserves transparency. **Union** turns all visible paints solid. Use **Cutout** to remove the faint fill and keep the lens and outline. The CLI accepts the paint keys from `inspect`, for example `--strategy cutout --color 'currentColor@0.2'`.
 
@@ -28,7 +30,7 @@ Download **Colored SVG** to save your colors. **Paths JSON** contains only the o
 
 ## Use the agent skill
 
-Point your agent at [SKILL.md](SKILL.md) or [install the skill](CONTRIBUTING.md#run-the-cli). Give it an SVG and a target size.
+Point your agent at [SKILL.md](SKILL.md) or [install the skill](CONTRIBUTING.md#run-the-cli). Give it an SVG and a target size. For multicolor icons, the skill uses automatic selection unless you specify a treatment or ask to compare drafts.
 
 > Use $singlepath to convert mark.svg for a 16 × 16 toolbar with one unit of padding. Show me the difference and flag any details that need my input.
 
@@ -41,11 +43,15 @@ npx singlepath convert mark.svg -o icon.svg --preview review.png
 npx singlepath validate icon.svg
 ```
 
+`convert` defaults to `--strategy auto`. It selects a treatment and writes the result without asking for confirmation. The JSON report lists the chosen treatment in `strategy` and the scores, confidence and reason in `auto`. To override the choice, specify `--strategy union`, `--strategy cutout --color COLOR` or `--strategy gap`.
+
 See the [CLI guide](references/cli.md) to compare multicolor drafts and read the difference report.
 
 ## Use the browser API
 
 Use `singlepath` in both Node.js and browser projects. Replace older imports from `singlepath/browser` with `singlepath`. Bundlers that select the `browser` condition load the browser implementation for ES modules and module workers. Node.js uses its native implementation.
+
+`convert(source, profile)` selects a strategy automatically, just like `convert(source, profile, {strategy: 'auto'})`. Read `report.strategy` for the chosen treatment and `report.auto` for the reasoning.
 
 ```js
 import {convert, loadProfile, validate} from 'singlepath';
@@ -85,11 +91,11 @@ Both splitters and the web editor default to `auto`. To choose a direction, pass
 
 | Order | How areas are numbered |
 | --- | --- |
-| `auto` | Clockwise for regular rings, otherwise in reading order |
+| `auto` | Within each group, clockwise for regular rings and reading order otherwise |
 | `clockwise`, `counterclockwise` | Start nearest the top, follow the chosen direction and finish with the center |
 | `reading` | Top to bottom, left to right within a row |
 
-Each string in `parts` can be drawn with its own fill. Holes stay with the surrounding shape. Keep the source artwork if you need to restore colors or boundaries lost during union. See [How Singlepath orders areas](references/area-order.md) for the formulas and worked examples.
+Each string in `parts` can be drawn with its own fill. Holes stay with the surrounding shape. After that shape, the splitter visits each occupied hole in order, keeping all the islands inside it together. Keep the source artwork if you need to restore colors or boundaries lost during union. See [How Singlepath orders areas](references/area-order.md) for the formulas and worked examples.
 
 ## Adopt Singlepath in an icon library
 

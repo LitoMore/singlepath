@@ -37,9 +37,10 @@ await test('the root browser export runs with only its packaged ES modules', asy
 	const result = await page.evaluate(async ({url, xml, bloomPath}) => {
 		const api = await import(url) as typeof singlepath;
 		const profile = api.loadProfile('simple-icons');
+		const automatic = api.convert(xml, profile);
 		let requiresReview = false;
 		try {
-			api.convert(xml, profile);
+			api.convert(xml, profile, {title: ''});
 		} catch (error) {
 			requiresReview = error instanceof api.Review;
 		}
@@ -50,6 +51,8 @@ await test('the root browser export runs with only its packaged ES modules', asy
 		const parts = api.splitAreas('M0 0H10V24H0ZM14 0H24V24H14Z');
 		return {
 			requiresReview,
+			automaticOutput: automatic.output,
+			strategy: automatic.report.auto?.strategy,
 			output,
 			title,
 			preview: api.reference(source, [1, 0, 0, 1, 0, 0], 24),
@@ -65,6 +68,8 @@ await test('the root browser export runs with only its packaged ES modules', asy
 	t.assert.deepStrictEqual(result.canvasPetals, result.petals);
 	t.assert.deepStrictEqual(result.profiles, [singlepath.loadProfile(), singlepath.loadProfile('compact'), singlepath.loadProfile('simple-icons')]);
 	t.assert.ok(result.requiresReview);
+	t.assert.strictEqual(result.strategy, 'cutout');
+	t.assert.strictEqual(result.automaticOutput, result.output);
 	t.assert.strictEqual(result.areas, 2);
 	t.assert.deepStrictEqual(result.petals.map(d => {
 		const [left, top, right, bottom] = svgPathBbox(d);
@@ -241,4 +246,113 @@ await test('the Areas editor keeps colors on shapes when reordering and exports 
 	t.assert.ok(await guide.isVisible());
 	t.assert.deepStrictEqual(await layout(), narrow);
 	t.assert.strictEqual(await page.getByLabel('Color area 12').inputValue(), '#102030');
+});
+
+await test('Auto picks the treatment and Areas visits the sixteen dots cell by cell', async (t: test.TestContext) => {
+	const server = await createTestServer();
+	t.after(async () => server.close());
+	await server.listen();
+	const browser = await chromium.launch({channel: 'chrome'});
+	t.after(async () => browser.close());
+	const page = await browser.newPage({viewport: {width: 390, height: 844}});
+	await page.goto(server.resolvedUrls!.local[0]);
+	const button = (name: string) => page.getByRole('button', {name, exact: true});
+	const auto = page.getByRole('switch', {name: 'Auto-select strategy'});
+	const selected = page.locator('.panel.selected img');
+	await selected.waitFor();
+	t.assert.strictEqual(await selected.getAttribute('alt'), 'Gap');
+	t.assert.strictEqual(await page.locator('.strategyResult').innerText(), 'Layered Gap');
+	await button('Import SVG').click();
+	await button('duotone').click();
+	await page.locator('.panel.selected img[alt="Cutout"]').waitFor();
+	t.assert.strictEqual(await auto.getAttribute('aria-checked'), 'true');
+	t.assert.strictEqual(await page.locator('.strategyResult').innerText(), 'Cutout');
+	await page.locator('.panel img[alt="Union"]').click();
+	t.assert.strictEqual(await auto.getAttribute('aria-checked'), 'false');
+	t.assert.strictEqual(await page.locator('.strategyResult').innerText(), '');
+	await auto.click();
+	await page.locator('.panel.selected img[alt="Cutout"]').waitFor();
+	await page.locator('input[type="file"]').setInputFiles(fileURLToPath(new URL('../fixtures/cells.svg', import.meta.url)));
+	await page.locator('.panel.selected img[alt="Union"]').waitFor();
+	await button('Areas').click();
+	await button('Area 17').waitFor();
+	const paths = await page.locator('.areaPreview svg > path').all();
+	const data = await Promise.all(paths.slice(1).map(async path => path.getAttribute('d')));
+	const dots = data.map(d => {
+		const [x, y] = svgPathBbox(d!);
+		return Number(x > 12) + (2 * Number(y > 12));
+	});
+	t.assert.deepStrictEqual(dots, Array.from({length: 16}, (_, i) => Math.floor(i / 4)));
+});
+
+await test('the strategy guide compares real drafts, explains scores and lets the circle change the winner', async (t: test.TestContext) => {
+	const server = await createTestServer();
+	t.after(async () => server.close());
+	await server.listen();
+	const browser = await chromium.launch({channel: 'chrome'});
+	t.after(async () => browser.close());
+	const page = await browser.newPage({permissions: ['clipboard-read', 'clipboard-write']});
+	const base = server.resolvedUrls!.local[0];
+	const hash = '#how-strategy-selection-works';
+	const title = 'How strategy selection works';
+	const lesson = page.getByRole('dialog', {name: title});
+	const button = (name: string) => lesson.getByRole('button', {name, exact: true});
+	await page.goto(base + hash);
+	await button('Pause').click();
+	await button('Share').click();
+	await button('Link copied').waitFor();
+	t.assert.strictEqual(await page.evaluate<string>('navigator.clipboard.readText()'), base + hash);
+	const diagram = lesson.locator('.studyMap');
+	t.assert.strictEqual(await diagram.locator('svg .studyPaint path').count(), 3);
+	await button('Boundaries').click();
+	const overlays = diagram.locator('svg .studyEdges path');
+	t.assert.strictEqual(await overlays.count(), 3);
+	const seams = lesson.getByRole('button', {name: /Shared edges/u});
+	await seams.click();
+	t.assert.strictEqual(await seams.getAttribute('aria-pressed'), 'false');
+	t.assert.strictEqual(await overlays.count(), 2);
+	await button('Compare').click();
+	await button('Cutout').click();
+	await lesson.getByLabel('Show differences').check();
+	t.assert.strictEqual(await lesson.locator('.studyCompare mask').count(), 4);
+	await button('Score').click();
+	const bars = lesson.locator('.studyChart button');
+	const scores = await bars.locator('strong').allTextContents();
+	const xml = await readFile(new URL('../fixtures/layers.svg', import.meta.url), 'utf8');
+	const {report} = singlepath.convert(xml, singlepath.loadProfile(), {strategy: 'auto'});
+	t.assert.deepStrictEqual(scores, Object.values(report.auto!.scores).map(String));
+	await bars.first().click();
+	await lesson.getByText('Gap placement', {exact: true}).waitFor();
+	await button('Show math').click();
+	await lesson.getByText('How the scores add up').waitFor();
+	await button('Back to steps').click();
+	await button('Decision').click();
+	await lesson.getByText('Why Layered Gap?').waitFor();
+	await button('Duotone').click();
+	await lesson.getByText('Why Cutout?').waitFor();
+	await page.keyboard.press('Escape');
+	await lesson.waitFor({state: 'detached'});
+	t.assert.strictEqual(page.url(), base);
+	const guide = page.getByRole('button', {name: title});
+	t.assert.ok(await guide.and(page.locator(':focus')).isVisible());
+	await page.setViewportSize({width: 390, height: 844});
+	await page.emulateMedia({reducedMotion: 'reduce'});
+	await guide.click();
+	await button('Move a shape').click();
+	const result = lesson.locator('.sortExperiment [aria-live]');
+	await result.filter({hasText: 'Layered Gap'}).waitFor();
+	await button('Apart').click();
+	await result.filter({hasText: 'Union'}).waitFor();
+	await button('Inside').click();
+	await result.filter({hasText: 'Cutout'}).waitFor();
+	const circle = await lesson.locator('.studyMove circle').boundingBox();
+	t.assert.ok(circle);
+	const y = circle.y + (circle.height / 2);
+	await page.mouse.move(circle.x + (circle.width / 2), y);
+	await page.mouse.down();
+	await page.mouse.move(circle.x + (1.6 * circle.width), y);
+	await page.mouse.up();
+	await result.filter({hasText: 'Layered Gap'}).waitFor();
+	await button('Close').click();
+	t.assert.strictEqual(await page.locator('.panel.selected img').getAttribute('alt'), 'Gap');
 });
