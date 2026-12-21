@@ -4,22 +4,26 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {svgPathBbox} from 'svg-path-bbox';
 import {chromium} from 'playwright-core';
-import {createTestServer} from '../web/serve.ts';
+import {buildCanvasImport, createTestServer} from '../web/serve.ts';
 import * as singlepath from '../scripts/index.ts';
 
-await test('the browser export runs as a standalone ES module', async (t: test.TestContext) => {
-	const entry = import.meta.resolve('singlepath/browser');
-	t.assert.strictEqual(import.meta.resolve('singlepath'), entry);
+await test('the root browser export runs with only its packaged ES modules', async (t: test.TestContext) => {
+	const entry = import.meta.resolve('singlepath');
+	t.assert.strictEqual(entry, new URL('../dist/browser.js', import.meta.url).href);
+	t.assert.throws(() => import.meta.resolve('singlepath/browser'), {code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'});
 	const browser = await chromium.launch({channel: 'chrome'});
 	t.after(async () => browser.close());
 	const page = await browser.newPage();
 	const moduleUrl = 'https://singlepath.test/browser.js';
 	const requests: string[] = [];
+	const modules = ['browser.js', 'browser-canvas.js', 'browser-full.js'];
 	await page.route('**/*', async route => {
-		requests.push(route.request().url());
-		if (route.request().url() === moduleUrl) {
+		const url = route.request().url();
+		requests.push(url);
+		const name = modules.find(file => new URL(file, moduleUrl).href === url);
+		if (name) {
 			await route.fulfill({
-				path: fileURLToPath(entry),
+				path: fileURLToPath(new URL(name, entry)),
 				contentType: 'text/javascript',
 				headers: {'Access-Control-Allow-Origin': '*'},
 			});
@@ -52,11 +56,13 @@ await test('the browser export runs as a standalone ES module', async (t: test.T
 			pixels: png.data.length,
 			areas: parts.length,
 			petals: api.splitAreas(bloomPath),
+			canvasPetals: api.splitAreasCanvas(bloomPath),
 			profiles: [api.loadProfile(), api.loadProfile('compact'), profile],
 		};
 	}, {url: moduleUrl, xml: fixture, bloomPath: / d="([^"]+)"/u.exec(bloom)![1]});
 
-	t.assert.deepStrictEqual(requests, [moduleUrl]);
+	t.assert.deepStrictEqual(requests.toSorted(), modules.map(file => new URL(file, moduleUrl).href).toSorted());
+	t.assert.deepStrictEqual(result.canvasPetals, result.petals);
 	t.assert.deepStrictEqual(result.profiles, [singlepath.loadProfile(), singlepath.loadProfile('compact'), singlepath.loadProfile('simple-icons')]);
 	t.assert.ok(result.requiresReview);
 	t.assert.strictEqual(result.areas, 2);
@@ -70,6 +76,24 @@ await test('the browser export runs as a standalone ES module', async (t: test.T
 	t.assert.match(result.preview, /fill-opacity="0\.2"/u);
 	t.assert.doesNotMatch(result.output, /opacity|stroke/u);
 	t.assert.strictEqual(singlepath.validate(result.output, singlepath.loadProfile('simple-icons')).title, result.title);
+});
+
+await test('a downstream Canvas-only import keeps PathKit and drops resvg', async (t: test.TestContext) => {
+	const {output} = await buildCanvasImport();
+	t.assert.strictEqual(output.length, 1);
+	const [chunk] = output;
+	t.assert.strictEqual(chunk.type, 'chunk');
+	t.assert.strictEqual(chunk.code.match(/data:application\/wasm;base64,/gu)?.length, 1);
+	const browser = await chromium.launch({channel: 'chrome'});
+	t.after(async () => browser.close());
+	const page = await browser.newPage();
+	const parts = await page.evaluate(async code => {
+		const url = URL.createObjectURL(new Blob([code], {type: 'text/javascript'}));
+		const {splitAreasCanvas} = await import(url) as typeof singlepath;
+		return splitAreasCanvas('M0 0H24V24H0ZM4 4V20H20V4Zm4 4h8v8H8Z');
+	}, chunk.code);
+	t.assert.strictEqual(parts.length, 2);
+	t.assert.strictEqual(parts[0].match(/M/gu)?.length, 2);
 });
 
 await test('the sorting guide opens directly from documentation links', async (t: test.TestContext) => {

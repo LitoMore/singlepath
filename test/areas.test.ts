@@ -2,7 +2,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {svgPathBbox} from 'svg-path-bbox';
 import svgpath from 'svgpath';
-import {splitAreas} from '../scripts/index.ts';
+import {Review, splitAreas, splitAreasCanvas} from '../scripts/index.ts';
 
 const bloom = / d="([^"]+)"/u.exec(readFileSync(new URL('../fixtures/bloom.svg', import.meta.url), 'utf8'))![1];
 
@@ -46,4 +46,21 @@ await test('islands stay after their enclosing area even when higher on the canv
 		t.assert.notStrictEqual(outer, -1);
 		t.assert.deepStrictEqual(svgPathBbox(parts[outer + 1]), [2, 2, 5, 6]);
 	}
+});
+
+await test('Canvas uses the same geometry and ordering for holes, islands and petals', (t: test.TestContext) => {
+	const nested = 'M0 0H16V16H0ZM2 2V14H14V2ZM4 4H6V6H4Z';
+	t.assert.deepStrictEqual(splitAreasCanvas(nested, 16), splitAreas(nested, 16));
+	for (const order of ['auto', 'reading', 'clockwise', 'counterclockwise'] as const) {
+		t.assert.deepStrictEqual(splitAreasCanvas(bloom, 24, {order}), splitAreas(bloom, 24, {order}));
+	}
+});
+
+await test('Canvas rejects invalid inputs and checks the requested viewport', (t: test.TestContext) => {
+	const path = 'M24 24H32V32H24Z';
+	t.assert.throws(() => splitAreasCanvas(path, 0), /Invalid canvas size/u);
+	t.assert.strictEqual(splitAreasCanvas(path, 32).length, 1);
+	// The previous 32-unit render must not leave pixels in a 24-unit viewport.
+	t.assert.throws(() => splitAreasCanvas(path), /No visible pixels/u);
+	t.assert.throws(() => splitAreasCanvas('M0 0H24V24H0ZM0 0V24H24V0Z'), Review);
 });

@@ -1,5 +1,6 @@
 import type {Source, ClipPart, OpacityGroup} from './types.ts';
-import {Resvg, PNG} from './runtime.ts';
+import {Resvg, Preview} from './renderer.ts';
+import {alphaDifference} from './alpha.ts';
 import {ns, transform} from './input.ts';
 import {escape} from './profile.ts';
 
@@ -117,19 +118,12 @@ export function pixels(xml: string, width = 512) {
 export function compare(before: string, after: string, width = 512) {
 	const a = pixels(before, width);
 	const b = pixels(after, width);
-	if (a.length !== b.length || a.length !== 4 * width * width) {
-		throw new Error('Expected matching square previews.');
-	}
-
-	let diff = 0;
-	let total = 0;
-	const png = new PNG({width: width * 3, height: width});
+	const error = alphaDifference(a, b, width);
+	const png = new Preview({width: width * 3, height: width});
 	for (let i = 0; i < a.length; i += 4) {
 		const index =
 			((Math.floor(i / (width * 4)) * width * 3) + ((i / 4) % width)) * 4;
 		const delta = a[i + 3] - b[i + 3];
-		total += Math.max(a[i + 3], b[i + 3]);
-		diff += Math.abs(delta);
 		for (let c = 0; c < 3; c++) {
 			png.data[index + c] = a[i + c] + 255 - a[i + 3];
 			png.data[index + (width * 4) + c] = b[i + c] + 255 - b[i + 3];
@@ -145,9 +139,5 @@ export function compare(before: string, after: string, width = 512) {
 		}
 	}
 
-	if (!total) {
-		throw new Error('No visible pixels.');
-	}
-
-	return {error: diff / total, png};
+	return {error, png};
 }

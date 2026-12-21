@@ -1,6 +1,7 @@
 import {svgPathBbox} from 'svg-path-bbox';
 import type {Profile} from './types.ts';
-import {readFileSync, Resvg} from './runtime.ts';
+import {readFileSync} from './runtime.ts';
+import {Resvg} from './renderer.ts';
 import {ns, parse, validPath} from './input.ts';
 
 export function loadProfile(name = 'generic') {

@@ -1,14 +1,8 @@
 import init, {type Path} from 'pathkit-wasm';
 import pathURL from 'pathkit-wasm/bin/pathkit.wasm?url';
-import {initWasm, Resvg as Renderer} from '@resvg/resvg-wasm';
-import renderURL from '@resvg/resvg-wasm/index_bg.wasm?url';
 
-const [kit] = await Promise.all([
-	fetch(pathURL)
-		.then(async r => r.arrayBuffer())
-		.then(async wasmBinary => init({wasmBinary})),
-	initWasm(fetch(renderURL)),
-]);
+const response = await fetch(pathURL);
+const kit = await init({wasmBinary: await response.arrayBuffer()});
 
 export const PathOp = {
 	Difference: kit.PathOp.DIFFERENCE,
@@ -81,45 +75,18 @@ export class Path2D {
 	}
 }
 
+export const CanvasPath = globalThis.Path2D;
+
+export function canvasContext(width: number) {
+	return new OffscreenCanvas(width, width).getContext('2d', {willReadFrequently: true})!;
+}
+
 export function containment() {
-	const context = new OffscreenCanvas(1, 1).getContext('2d')!;
+	const context = canvasContext(1);
 	return (d: string) => {
-		const path = new globalThis.Path2D(d);
+		const path = new CanvasPath(d);
 		return (x: number, y: number) => context.isPointInPath(path, x, y);
 	};
-}
-
-export class Resvg {
-	readonly #args: ConstructorParameters<typeof Renderer>;
-
-	constructor(...args: ConstructorParameters<typeof Renderer>) {
-		this.#args = args;
-	}
-
-	render() {
-		const renderer = new Renderer(...this.#args);
-		try {
-			const frame = renderer.render();
-			try {
-				return {pixels: new Uint8Array(frame.pixels)};
-			} finally {
-				frame.free();
-			}
-		} finally {
-			renderer.free();
-		}
-	}
-}
-
-export class PNG {
-	readonly width: number;
-	readonly height: number;
-	readonly data: Uint8ClampedArray;
-	constructor({width, height}: {width: number; height: number}) {
-		this.width = width;
-		this.height = height;
-		this.data = new Uint8ClampedArray(width * height * 4);
-	}
 }
 
 export function readFileSync(): never {

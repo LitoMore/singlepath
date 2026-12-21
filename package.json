@@ -14,10 +14,6 @@
 			},
 			"browser": "./dist/browser.js",
 			"default": "./dist/index.js"
-		},
-		"./browser": {
-			"types": "./browser.d.ts",
-			"default": "./dist/browser.js"
 		}
 	},
 	"bin": {

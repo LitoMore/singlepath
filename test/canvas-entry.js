@@ -1,0 +1,1 @@
+export {splitAreasCanvas} from 'singlepath';

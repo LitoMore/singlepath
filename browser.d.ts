@@ -1,7 +1,7 @@
 import type {convert as normalize, Profile} from './dist/index.js';
 
 export {
-	inspect, Review, reference, splitAreas, validate,
+	inspect, Review, reference, splitAreas, splitAreasCanvas, validate,
 	type AreaOrder, type GapMode, type Options, type Profile, type Source, type Strategy,
 } from './dist/index.js';
 

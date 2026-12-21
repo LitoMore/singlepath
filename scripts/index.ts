@@ -9,6 +9,7 @@ import type {
 export {reference} from './compare.ts';
 export type {AreaOrder} from './area-order.ts';
 export {splitAreas} from './areas.ts';
+export {splitAreasCanvas} from './areas-canvas.ts';
 export {inspect, Review} from './input.ts';
 export {loadProfile, validate} from './profile.ts';
 export type {

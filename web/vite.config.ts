@@ -7,6 +7,7 @@ const path = (relative: string) =>
 export const resolve = {
 	alias: [
 		{find: /^\.\/runtime\.ts$/u, replacement: path('./src/runtime.ts')},
+		{find: /^\.\/renderer\.ts$/u, replacement: path('./src/renderer.ts')},
 		{find: /^svgo$/u, replacement: 'svgo/browser'},
 	],
 };

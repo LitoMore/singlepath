@@ -45,10 +45,10 @@ See the [CLI guide](references/cli.md) to compare multicolor drafts and read the
 
 ## Use the browser API
 
-Import `singlepath/browser` in an ES module or module worker. Bundlers that select the `browser` export also resolve `singlepath` to this entry. Node.js keeps its native implementation.
+Use `singlepath` in both Node.js and browser projects. Replace older imports from `singlepath/browser` with `singlepath`. Bundlers that select the `browser` condition load the browser implementation for ES modules and module workers. Node.js uses its native implementation.
 
 ```js
-import {convert, loadProfile, validate} from 'singlepath/browser';
+import {convert, loadProfile, validate} from 'singlepath';
 
 const source = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>';
 const profile = loadProfile('simple-icons');
@@ -60,7 +60,7 @@ The module initializes its embedded WebAssembly on import using top-level `await
 
 ## Style disconnected areas
 
-Import `splitAreas` from `singlepath` in Node.js or `singlepath/browser` in a browser. Pass the normalized path's `d` string and the square canvas size (24 by default).
+Pass the normalized path's `d` string and the square canvas size (24 by default) to `splitAreas` or `splitAreasCanvas`.
 
 ```js
 import {splitAreas} from 'singlepath';
@@ -69,7 +69,19 @@ const path = 'M14 0H24V24H14ZM0 0H10V24H0Z';
 const parts = splitAreas(path); // Left rectangle first, then right.
 ```
 
-Both APIs and the web editor default to `auto`. To choose a direction, pass a third argument such as `splitAreas(path, 24, {order: 'counterclockwise'})`.
+Both functions use the same geometry and ordering. `splitAreas` checks the result with resvg, as the web editor does. `splitAreasCanvas` checks it with Canvas. Antialiasing varies across browsers, so a path near the 0.5% error threshold can trigger `Review` in one renderer and pass in another.
+
+For a smaller browser bundle, import only the Canvas splitter. A bundler with tree shaking can omit resvg when no other import needs it. PathKit WebAssembly still handles geometry.
+
+```js
+import {splitAreasCanvas} from 'singlepath';
+
+const parts = splitAreasCanvas('M14 0H24V24H14ZM0 0H10V24H0Z');
+```
+
+For large Node.js batches, yield to the event loop between groups of icons so native pixel buffers can be released.
+
+Both splitters and the web editor default to `auto`. To choose a direction, pass a third argument such as `splitAreas(path, 24, {order: 'counterclockwise'})`.
 
 | Order | How areas are numbered |
 | --- | --- |

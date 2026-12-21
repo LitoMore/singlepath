@@ -71,7 +71,9 @@ The converter expands thin strokes at a larger local scale and restores their co
 
 ### Splitting and ordering areas
 
-The Node.js and browser APIs expose `splitAreas(d, size, {order})`. Supply a normalized nonzero path and the profile's canvas size (default 24). The result is an array of path data strings. A hole stays in its enclosing path with the opposite winding. An independent island inside that hole follows its enclosing area. The splitter renders the parts together at 512 × 512 and requests review if the alpha difference from the input exceeds 0.005.
+The Node.js and browser APIs expose `splitAreas(d, size, {order})` and `splitAreasCanvas(d, size, {order})` from `singlepath`. Supply a normalized nonzero path and the profile's canvas size (default 24). The result is an array of path data strings. A hole stays in its enclosing path with the opposite winding. An independent island inside that hole follows its enclosing area. Both functions render the parts together at 512 × 512 and request review if the alpha difference from the input exceeds 0.005.
+
+`splitAreas` uses resvg for this check. `splitAreasCanvas` uses `@napi-rs/canvas` in Node.js and `OffscreenCanvas` in browsers. Rasterization can affect the review decision near the threshold. Both functions preserve the same geometry and order for accepted paths in a given runtime.
 
 Ordering applies within each group of siblings. It changes the sequence of the strings without changing their geometry. Use the returned order when assigning colors. An array index can refer to a different area after a new conversion or a change of order.
 
