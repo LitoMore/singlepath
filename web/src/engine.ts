@@ -1,10 +1,16 @@
 import {sampleContour} from '../../scripts/winding.ts';
 import {splitGeometry} from '../../scripts/areas.ts';
-import {treatments} from '../../scripts/convert.ts';
+import {convert, treatments} from '../../scripts/convert.ts';
+import {describeRegions} from '../../scripts/geometry.ts';
+import {bounds} from '../../scripts/profile.ts';
+import {createPlan} from '../../scripts/plan.ts';
 import {dispose} from './runtime.ts';
 import {inspect, loadProfile} from './browser.ts';
 import type {
 	AreaRequest,
+	RegionPreview,
+	RegionRequest,
+	RegionResult,
 	RequestData,
 	Result,
 	Study,
@@ -76,8 +82,56 @@ function studyExample(xml: string): Study {
 	return {analysis: analysis(), drafts, recommendation};
 }
 
+function previewProfile({profile, precision}: RequestData) {
+	const preset = loadProfile(profile);
+	return {
+		...preset,
+		precision: precision || preset.precision,
+		maxPrecision: precision || preset.maxPrecision,
+		// The UI blocks export while a required title is missing. Keep the
+		// profile stable so typing a title doesn't invalidate local edits.
+		requireTitle: false,
+	};
+}
+
+function preview({output, report}: Pick<ReturnType<typeof convert>, 'output' | 'report'>, maxPrecision: number): RegionPreview {
+	return {
+		svg: output,
+		path: /<path d="([^"]+)"/u.exec(output)![1],
+		difference: report.alphaDifference,
+		precision: 'precision' in report ? report.precision : maxPrecision,
+		optimization: report.optimizationDifference,
+		warning: report.warning,
+	};
+}
+
+// Only the editor needs the source contours. Keep them out of saved plans.
+function editRegions({edit, draft}: RegionRequest): RegionResult {
+	const {xml, title, gap} = edit;
+	const profile = previewProfile(edit);
+	const result = convert(xml, profile, draft ? {title, plan: draft} : {title, gap});
+	const image = preview(result, profile.maxPrecision);
+	if (draft) {
+		return {preview: image};
+	}
+
+	const source = inspect(xml);
+	const layout = describeRegions(source);
+	const plan = createPlan(xml, profile, layout, result.report);
+	const paths = layout.map(region => region.d);
+	const {cx, cy, w, h} = bounds(paths.join(''));
+	const size = Math.max(w, h) * profile.size / (profile.size - (2 * profile.padding));
+	const viewBox = [cx - (size / 2), cy - (size / 2), size, size].join(' ');
+	return {
+		preview: image,
+		layout: {
+			plan, paths, viewBox, original: result.before,
+		},
+	};
+}
+
 function convertPreviews(data: RequestData) {
-	const {xml, profile, title, cutout, gap, gapMode, precision} = data;
+	const {xml, title, cutout, gap, gapMode} = data;
 	const source = inspect(xml);
 	const {colors, parts, viewBox} = source;
 	const selected = cutout?.filter(paint => colors.includes(paint));
@@ -91,13 +145,7 @@ function convertPreviews(data: RequestData) {
 		issues: {},
 	};
 	// Keep preview geometry available while the user enters the required title.
-	const preset = loadProfile(profile);
-	const p = {
-		...preset,
-		precision: precision || preset.precision,
-		maxPrecision: precision || preset.maxPrecision,
-		requireTitle: profile === 'simple-icons' && Boolean(title.trim()),
-	};
+	const p = previewProfile(data);
 	const {results, issues, recommendation} = treatments(xml, p, source, {
 		title,
 		...data.isAutomatic ? {strategy: 'auto', gap} : {color: selected, gap, gapMode},
@@ -113,6 +161,10 @@ function convertPreviews(data: RequestData) {
 			continue;
 		}
 
+		if (report.regions) {
+			result.regions = report.regions;
+		}
+
 		if (report.gapMode) {
 			result.gapMode = report.gapMode;
 		}
@@ -122,14 +174,15 @@ function convertPreviews(data: RequestData) {
 		}
 
 		result.original = before;
-		result.variants[strategy] = {
-			svg: output,
-			path: /<path d="([^"]+)"/u.exec(output)![1],
-			difference: report.alphaDifference,
-			precision: 'precision' in report ? report.precision : p.maxPrecision,
-			optimization: report.optimizationDifference,
-			warning: report.warning,
-		};
+		result.variants[strategy] = preview({output, report}, p.maxPrecision);
+	}
+
+	if (data.plan) {
+		try {
+			result.variants.custom = preview(convert(xml, p, {plan: data.plan, title}), p.maxPrecision);
+		} catch (error) {
+			result.issues.custom = reason(error);
+		}
 	}
 
 	for (const [key, issue] of Object.entries(issues)) {
@@ -143,9 +196,11 @@ function convertPreviews(data: RequestData) {
 }
 
 globalThis.postMessage('ready');
-globalThis.addEventListener('message', ({data, ports}: MessageEvent<RequestData | AreaRequest | StudyRequest>) => {
+globalThis.addEventListener('message', ({data, ports}: MessageEvent<RequestData | AreaRequest | StudyRequest | RegionRequest>) => {
 	try {
-		if ('study' in data) {
+		if ('edit' in data) {
+			ports[0].postMessage(editRegions(data));
+		} else if ('study' in data) {
 			ports[0].postMessage(studyExample(data.study));
 		} else if ('path' in data) {
 			const parts = splitGeometry(data.path, data.size);

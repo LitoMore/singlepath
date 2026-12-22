@@ -70,6 +70,14 @@
 	grid-template-rows: 1fr 1fr;
 	gap: 10px;
 }
+.studyCompare:has(:nth-child(5)) {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	width: 95cqw;
+}
+.studyCompare button:nth-child(5) {
+	grid-column: 3;
+	grid-row: 1 / -1;
+}
 .studyCompare button,
 .studyChart button {
 	background: var(--card);

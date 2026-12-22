@@ -4,14 +4,15 @@
 
 The [cover](cover.svg) is a hand-composed SVG. Its design brief is recorded below for future revisions. No image generator was used for this version.
 
-> Draw Singlepath as one continuous cobalt S with a hollow square anchor at each end. Pair it with a bold navy wordmark. Show the three flat colors in the source icon and the actual single-path result side by side, with a small arrow between them. Use a pale dot grid and fine construction lines to frame the result. Keep the shapes legible at mobile widths.
+> Draw Singlepath as one continuous cobalt S with a hollow square anchor at each end. Pair it with a bold navy wordmark. Give the mark and wordmark the most space. On the right, place the blue rocket and its navy single-path result on one dotted canvas. Connect them with shared alignment guides and a muted arrow. Frame the result with a cobalt selection box. Keep the shapes legible at mobile widths.
 
 - The [project mark](../web/public/mark.svg) uses one path on a 24 × 24 canvas. The two holes are subpaths. The same path data appears in the cover.
 - The wordmark uses Inter at weight 725, converted to outlines so the cover renders without external fonts.
-- The input comes from [layers.svg](../fixtures/layers.svg). The output uses the path from the command below with a navy fill.
+- Launch is an original Singlepath example drawn on a 48 × 48 grid. Its four shapes form a cobalt body, a cyan window and two curved flames in orange and gold.
+- The README cover uses the editor’s default [Launch example](../fixtures/launch.svg). The navy path comes from the command below. Mixed opens the window with Cutout and separates the flames with Layered Gap. The artwork uses a gap of 0.8 units for legibility in thumbnails. The editor and CLI default to 0.5.
 
 ```sh
-node scripts/singlepath.ts convert fixtures/layers.svg --strategy gap --gap-mode layered --gap 0.85
+node scripts/singlepath.ts convert fixtures/launch.svg --strategy mixed --gap 0.8
 ```
 
 ## Open Graph image
@@ -20,9 +21,10 @@ node scripts/singlepath.ts convert fixtures/layers.svg --strategy gap --gap-mode
 
 > Arrange the README wordmark above the conversion example on a 1200 × 630 canvas. Center the colored layers, arrow and actual monochrome path below the wordmark. Fade in the dot grid toward the bottom and leave room around the artwork for preview crops.
 
-The SVG uses the same outlined lettering and paths as the README. Export from the repository root with librsvg.
+Both sharing images use [Layers](../fixtures/layers.svg) with a layered gap of 0.85 units. Reproduce the navy path and export the Open Graph image from the repository root.
 
 ```sh
+node scripts/singlepath.ts convert fixtures/layers.svg --strategy gap --gap-mode layered --gap 0.85
 rsvg-convert assets/og.svg -o web/public/og.png
 ```
 

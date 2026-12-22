@@ -42,12 +42,22 @@ import {CopyGuideLink, copyLink} from './copy-link.tsx';
 import {useNotice} from './use-notice.ts';
 import {Modal} from './modal.tsx';
 import {Areas} from './areas.tsx';
-import {PreviewTools, type Background} from './preview-tools.tsx';
-import {examples} from './examples.ts';
+import {RegionEditor} from './region-editor.tsx';
+import {
+	PreviewTools,
+	labels,
+	Panels,
+	Icon,
+	svgUrl,
+	placements,
+	type Background,
+} from './preview-tools.tsx';
+import {defaultExample, examples} from './examples.ts';
 import type {IconSource} from './iconify.tsx';
 import {useConversion} from './use-conversion.ts';
 import type {
 	GapMode,
+	CustomPlan,
 	Profile,
 	RequestData,
 	Strategy,
@@ -74,65 +84,19 @@ function IconifyUnavailable() {
 
 type DialogKind =
 	'import' | 'paste' | 'url' | 'iconify' | 'guide' | 'skill' | 'zoom' | 'checks' | 'code' | Lesson;
-const labels = {
-	original: 'Original',
-	union: 'Union',
-	cutout: 'Cutout',
-	gap: 'Gap',
-};
-const hints = {
-	original: 'Source artwork',
-	union: 'Merge all shapes',
-	cutout: 'Remove selected paints',
-	gap: 'Separate colors',
-};
-const placements = {
-	layered: {
-		name: 'Layered',
-		hint: 'Keep the upper edge and trim the layer below.',
-	},
-	centered: {
-		name: 'Centered',
-		hint: 'Trim both sides of each boundary equally.',
-	},
-} as const;
 const profiles = {
 	generic: 'Generic',
 	'simple-icons': 'Simple Icons',
 	compact: 'Compact',
 };
-const first = Object.keys(examples)[0];
 const size = (text: string) => {
 	const n = new TextEncoder().encode(text).length;
 	return n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB';
 };
 
-const svgUrl = (svg: string) =>
-	'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 const cleanName = (name: string) => name.replace(/\.svg$/iu, '');
 const errorText = (cause: unknown) =>
 	cause instanceof Error ? cause.message : String(cause);
-function Icon({
-	svg,
-	width,
-	alt = '',
-}: {
-	svg: string;
-	width?: number;
-	alt?: string;
-}) {
-	return (
-		<img
-			draggable={false}
-			width={width}
-			height={width}
-			className='art'
-			alt={alt}
-			src={svgUrl(svg)}
-		/>
-	);
-}
-
 function IconifyLogo() {
 	// Simple Icons, https://api.iconify.design/simple-icons/iconify.svg
 	return (
@@ -213,14 +177,9 @@ function App() {
 	const parameters = useMemo(() => new URLSearchParams(location.search), []);
 	const startStrategy = strategies.find(s => s === parameters.get('strategy'))
 		?? (parameters.has('url') && parameters.get('strategy') !== 'auto' ? 'gap' : 'auto');
-	const [file, setFile] = useState({
-		name: first,
-		xml: examples[first],
-		title: '',
-		url: '',
-	});
+	const [file, setFile] = useState({...defaultExample, url: ''});
 	const [profile, setProfile] = useState<Profile>('generic');
-	const [title, setTitle] = useState('');
+	const [title, setTitle] = useState(defaultExample.title);
 	const [precision, setPrecision] = useState(0);
 	const [cutout, setCutout] = useState<string[]>();
 	const [gap, setGap] = useState(Math.min(3, Math.max(0.1, Number(parameters.get('gap')) || 0.5)));
@@ -230,7 +189,9 @@ function App() {
 			? 'centered'
 			: 'layered',
 	);
-	const [selection, setSelection] = useState<Strategy | 'auto'>(startStrategy);
+	const [selection, setSelection] = useState<'auto' | 'custom' | Strategy>(startStrategy);
+	const [editing, setEditing] = useState(false);
+	const [plan, setPlan] = useState<CustomPlan>();
 	const isAutomatic = selection === 'auto';
 	const [bg, setBg] = useState<Background>('dots');
 	const [dark, setDark] = useState(
@@ -263,6 +224,7 @@ function App() {
 	const settings = useMemo<RequestData>(
 		() => ({
 			xml: file.xml,
+			plan,
 			title,
 			cutout,
 			precision,
@@ -271,16 +233,16 @@ function App() {
 			isAutomatic,
 			profile,
 		}),
-		[file, title, cutout, precision, gap, manualGap, isAutomatic, profile],
+		[file, title, cutout, precision, gap, manualGap, isAutomatic, profile, plan],
 	);
 	useEffect(() => {
 		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 		localStorage.setItem('theme', dark ? 'dark' : 'light');
 	}, [dark]);
-	const {result, error, loading, clear, requestAreas, requestStudy} = useConversion(settings);
+	const {result, error, loading, clear, requestAreas, requestStudy, requestRegions} = useConversion(settings);
 	const strategy = isAutomatic ? result?.auto?.strategy ?? 'union' : selection;
 	const gapMode = isAutomatic ? result?.gapMode ?? manualGap : manualGap;
-	function choose(value: Strategy, placement = gapMode) {
+	function choose(value: Strategy | 'custom', placement = gapMode) {
 		setGapMode(placement);
 		setSelection(value);
 	}
@@ -341,7 +303,21 @@ function App() {
 		open(kind);
 	}
 
+	function clearPlan() {
+		if (!plan) {
+			return;
+		}
+
+		setPlan(undefined);
+		if (selection === 'custom') {
+			setSelection('auto');
+		}
+
+		notify('Region edits cleared for the new export settings.');
+	}
+
 	function reset() {
+		setPlan(undefined);
 		setGap(0.5);
 		setGapMode('layered');
 		setPrecision(0);
@@ -399,6 +375,8 @@ function App() {
 			title: label,
 			url,
 		});
+		setPlan(undefined);
+		setEditing(false);
 		clear();
 		const sharedColors = isShared ? parameters.getAll('color') : [];
 		setCutout(
@@ -555,99 +533,23 @@ function App() {
 
 	useEffect(() => {
 		if (
-			!isAutomatic && (result?.colors.length === 1
+			!isAutomatic && strategy !== 'custom' && (result?.colors.length === 1
 				|| (strategy !== 'cutout'
 					&& result?.variants.union
 					&& !result.variants.cutout
-					&& !result.variants.gap))
+					&& !result.variants.gap
+					&& !result.variants.mixed))
 		) {
 			setSelection('union');
 		}
 	}, [result, strategy, isAutomatic]);
-	// An SVG loaded as an image cannot inherit the page's currentColor.
-	// Set it on the preview root so explicit fills and gradients stay intact.
-	const original = bg === 'dark' || (dark && bg === 'dots')
-		? result?.original?.replace('<svg ', '<svg color="white" ')
-		: result?.original;
-	const panels = (isLarge = false) => (
-		<div className={'panels ' + bg + (isLarge ? ' large' : '')}>
-			{(['original', ...strategies] as const).map(key => {
-				const isOriginal = key === 'original';
-				const svg = isOriginal ? original : result?.variants[key]?.svg;
-				const isSelected = key === strategy;
-				const issue = isOriginal
-					? Object.values(result?.issues ?? {})[0]
-					: result?.issues[key];
-				const body = (
-					<>
-						<div className='panelTitle'>
-							<span>{labels[key]}</span>
-							{isOriginal
-								? (
-									<span className='paintDots'>
-										{result?.colors.slice(0, 5).map(c => (
-											<i
-												key={c}
-												style={{background: result.swatches[c]?.swatch ?? c}}
-											/>
-										))}
-									</span>
-								)
-								: (
-									<span className='radio'>
-										{isSelected && <Check size={12} strokeWidth={3.6} />}
-									</span>
-								)}
-						</div>
-						<div className='stage'>
-							{svg
-								? (
-									<Icon svg={svg} alt={labels[key]} />
-								)
-								: (loading
-									? (
-										<LoaderCircle className='spin' />
-									)
-									: (
-										<span className='muted'>
-											{issue ?? (isOriginal ? 'No preview' : 'Requires two paints')}
-										</span>
-									))}
-						</div>
-						<span className='caption'>
-							{key === 'gap' && svg
-								? placements[gapMode].name + ' · ' + gap.toFixed(1) + ' px'
-								: hints[key]}
-						</span>
-					</>
-				);
-				return isOriginal
-					? (
-						<div className='panel original' key={key}>
-							{body}
-						</div>
-					)
-					: (
-						<button
-							type='button'
-							disabled={!svg && !issue}
-							key={key}
-							className={'panel ' + (isSelected ? 'selected' : '')}
-							aria-pressed={isSelected}
-							onClick={() => {
-								choose(key);
-							}}
-						>
-							{body}
-						</button>
-					);
-			})}
-		</div>
-	);
+	const panels = (isLarge = false) => <Panels {...{
+		result, strategy, bg, dark, isLarge, gap, gapMode, loading, choose,
+	}} />;
 	const codeBlock = <CodeBlock text={code} />;
 	return (
 		<div
-			className='app'
+			className={editing ? 'app editingRegions' : 'app'}
 			onDragOver={event => {
 				event.preventDefault();
 				setDrag(true);
@@ -760,7 +662,25 @@ function App() {
 						</button>
 					</div>
 				</div>
-				<section aria-label='Compare strategies'>
+				{editing && requestRegions && result && (
+					<RegionEditor
+						settings={settings}
+						request={requestRegions}
+						swatches={result.swatches}
+						bg={bg}
+						dark={dark}
+						cancel={() => {
+							setEditing(false);
+						}}
+						done={draft => {
+							setPlan(draft);
+							setSelection(draft ? 'custom' : 'auto');
+							setAreasTab(false);
+							setEditing(false);
+						}}
+					/>
+				)}
+				<section aria-label='Compare strategies' className='comparison'>
 					<div className='row filebar'>
 						<div className='group file'>
 							<FileCode2 size={18} />
@@ -789,7 +709,7 @@ function App() {
 									</span>
 								</>
 							)}
-							{file.url && (
+							{file.url && strategy !== 'custom' && (
 								<button
 									className='square plain'
 									title='Copy link with source URL and settings'
@@ -805,6 +725,12 @@ function App() {
 							{loading && <LoaderCircle className='spin' />}
 						</div>
 						<PreviewTools
+							edit={requestRegions
+								? () => {
+									setEditing(true);
+								}
+								: undefined}
+							loading={loading}
 							guideRef={modal ? undefined : focusGuide}
 							showGuide={() => {
 								open('strategy');
@@ -812,7 +738,7 @@ function App() {
 							bg={bg}
 							setBg={setBg}
 							isAutomatic={isAutomatic}
-							auto={result?.auto}
+							result={result}
 							selection={strategy === 'gap' ? placements[gapMode].name + ' Gap' : labels[strategy]}
 							toggleAuto={() => {
 								if (isAutomatic) {
@@ -877,6 +803,7 @@ function App() {
 									<select
 										value={profile}
 										onChange={event => {
+											clearPlan();
 											setProfile(event.target.value as Profile);
 										}}
 									>
@@ -909,6 +836,7 @@ function App() {
 									<select
 										value={precision}
 										onChange={event => {
+											clearPlan();
 											setPrecision(Number(event.target.value));
 										}}
 									>
@@ -922,6 +850,15 @@ function App() {
 									<ChevronDown />
 								</span>
 							</label>
+							{strategy === 'custom' && (
+								<div className='customSettings'>
+									<strong>Custom region settings</strong>
+									<p>Change individual treatments in the region editor. Changing profile or precision clears these edits.</p>
+									<button className='btn' disabled={loading} onClick={() => {
+										setEditing(true);
+									}}>Review regions</button>
+								</div>
+							)}
 							<div className='field cutout'>
 								<div className='modeRow'>
 									<span id='cutout-label'>Cutout paint</span>
@@ -1037,7 +974,7 @@ function App() {
 										}
 										onChange={event => {
 											setGap(Number(event.target.value));
-											choose('gap');
+											choose(strategy === 'mixed' ? 'mixed' : 'gap');
 										}}
 										disabled={result?.colors.length === 1}
 									/>
@@ -1408,6 +1345,7 @@ function App() {
 							<p>
 								The Singlepath skill lets your AI agent convert SVGs, compare
 								monochrome versions and flag details that disappear at small sizes.
+								Mixed can use gaps and cutouts in different regions of one icon.
 								It can also split disconnected areas for recoloring.
 							</p>
 							<SkillSnippet
@@ -1421,7 +1359,7 @@ function App() {
 							<SkillSnippet
 								label='Try a prompt'
 								action='prompt'
-								text='Use $singlepath to convert icon.svg to one monochrome path. Compare Union, Cutout and Gap at 16 px and show me which details change.'
+								text='Use $singlepath to convert icon.svg to one monochrome path. Compare treatments at 16 px and explain how each part of the icon changes.'
 							/>
 							<a
 								className='plain'
@@ -1449,9 +1387,13 @@ function App() {
 							</p>
 							<h3>Choose a treatment</h3>
 							<p>
-								Auto-select strategy compares Union, Cutout and Gap at 16 and 24 px. Choose a preview to switch to manual selection.
-								Try the duotone camera in Import SVG. Cut out the 20% fill to keep
-								the lens and outline. Compare them with the solid Union preview.
+								Auto-select strategy compares available previews at 16 and 24 px. Choose a preview to switch to manual selection.
+								In the Launch example, Mixed cuts out the rocket’s window and separates the two flames.
+								Adjust Gap width to change the space between the flames.
+							</p>
+							<p>
+								Use <strong>Edit regions</strong> to select part of the original and change its treatment.
+								Auto restores one recommendation. Done saves a Custom preview for comparison and export.
 							</p>
 							<p>
 								<strong>Union</strong> merges all filled regions. Color

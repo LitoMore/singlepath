@@ -33,10 +33,19 @@ await test('the root browser export runs with only its packaged ES modules', asy
 	});
 
 	const fixture = await readFile(new URL('../fixtures/duotone.svg', import.meta.url), 'utf8');
+	const launchSource = await readFile(new URL('../fixtures/launch.svg', import.meta.url), 'utf8');
 	const bloom = await readFile(new URL('../fixtures/bloom.svg', import.meta.url), 'utf8');
-	const result = await page.evaluate(async ({url, xml, bloomPath}) => {
+	const result = await page.evaluate(async ({url, xml, launch, bloomPath}) => {
 		const api = await import(url) as typeof singlepath;
 		const profile = api.loadProfile('simple-icons');
+		const plan = api.analyze(launch, profile);
+		for (const region of plan.regions) {
+			if (region.strategy === 'gap') {
+				region.gap = 0.8;
+			}
+		}
+
+		const edited = api.convert(launch, profile, {plan});
 		const automatic = api.convert(xml, profile);
 		let requiresReview = false;
 		try {
@@ -50,6 +59,9 @@ await test('the root browser export runs with only its packaged ES modules', asy
 		const {title} = api.validate(output, profile);
 		const parts = api.splitAreas('M0 0H10V24H0ZM14 0H24V24H14Z');
 		return {
+			planned: edited.output,
+			expected: api.convert(launch, profile, {strategy: 'mixed', gap: 0.8}).output,
+			regionCount: edited.report.regions?.length,
 			requiresReview,
 			automaticOutput: automatic.output,
 			strategy: automatic.report.auto?.strategy,
@@ -62,8 +74,12 @@ await test('the root browser export runs with only its packaged ES modules', asy
 			canvasPetals: api.splitAreasCanvas(bloomPath),
 			profiles: [api.loadProfile(), api.loadProfile('compact'), profile],
 		};
-	}, {url: moduleUrl, xml: fixture, bloomPath: / d="([^"]+)"/u.exec(bloom)![1]});
+	}, {
+		url: moduleUrl, xml: fixture, launch: launchSource, bloomPath: / d="([^"]+)"/u.exec(bloom)![1],
+	});
 
+	t.assert.strictEqual(result.regionCount, 2);
+	t.assert.strictEqual(result.planned, result.expected);
 	t.assert.deepStrictEqual(requests.toSorted(), modules.map(file => new URL(file, moduleUrl).href).toSorted());
 	t.assert.deepStrictEqual(result.canvasPetals, result.petals);
 	t.assert.deepStrictEqual(result.profiles, [singlepath.loadProfile(), singlepath.loadProfile('compact'), singlepath.loadProfile('simple-icons')]);
@@ -258,9 +274,25 @@ await test('Auto picks the treatment and Areas visits the sixteen dots cell by c
 	await page.goto(server.resolvedUrls!.local[0]);
 	const button = (name: string) => page.getByRole('button', {name, exact: true});
 	const auto = page.getByRole('switch', {name: 'Auto-select strategy'});
-	const selected = page.locator('.panel.selected img');
-	await selected.waitFor();
-	t.assert.strictEqual(await selected.getAttribute('alt'), 'Gap');
+	const mixed = page.locator('.panel.selected img[alt="Mixed"]');
+	await mixed.waitFor();
+	t.assert.deepStrictEqual(await page.locator('.panelTitle > span:first-child').allTextContents(), ['Original', 'Union', 'Cutout', 'Gap', 'Mixed']);
+	t.assert.strictEqual(await page.getByLabel('Title', {exact: true}).inputValue(), 'Launch');
+	t.assert.strictEqual(await page.locator('.strategyResult').innerText(), 'Mixed');
+	t.assert.strictEqual(await page.locator('.panel.selected .caption').innerText(), 'Cutout + Layered Gap');
+	await page.locator('.panel img[alt="Gap"]').click();
+	await page.locator('.panel img[alt="Mixed"]').click();
+	t.assert.strictEqual(await auto.getAttribute('aria-checked'), 'false');
+	const preview = await mixed.getAttribute('src');
+	await page.locator('.gapWidth input').press('ArrowRight');
+	await mixed.and(page.locator('img:not([src="' + preview + '"])')).waitFor();
+	await button('Reset').click();
+	await mixed.waitFor();
+	t.assert.strictEqual(await auto.getAttribute('aria-checked'), 'true');
+	t.assert.strictEqual(await page.locator('.gapWidth input').inputValue(), '0.5');
+	await button('Import SVG').click();
+	await button('layers').click();
+	await page.locator('.panel.selected img[alt="Gap"]').waitFor();
 	t.assert.strictEqual(await page.locator('.strategyResult').innerText(), 'Layered Gap');
 	await button('Import SVG').click();
 	await button('duotone').click();
@@ -303,7 +335,8 @@ await test('the strategy guide compares real drafts, explains scores and lets th
 	await button('Link copied').waitFor();
 	t.assert.strictEqual(await page.evaluate<string>('navigator.clipboard.readText()'), base + hash);
 	const diagram = lesson.locator('.studyMap');
-	t.assert.strictEqual(await diagram.locator('svg .studyPaint path').count(), 3);
+	t.assert.strictEqual(await button('Launch').getAttribute('aria-pressed'), 'true');
+	t.assert.strictEqual(await diagram.locator('svg .studyPaint path').count(), 4);
 	await button('Boundaries').click();
 	const overlays = diagram.locator('svg .studyEdges path');
 	t.assert.strictEqual(await overlays.count(), 3);
@@ -312,21 +345,24 @@ await test('the strategy guide compares real drafts, explains scores and lets th
 	t.assert.strictEqual(await seams.getAttribute('aria-pressed'), 'false');
 	t.assert.strictEqual(await overlays.count(), 2);
 	await button('Compare').click();
+	t.assert.strictEqual(await lesson.locator('.studyCompare b').last().innerText(), 'Mixed');
 	await button('Cutout').click();
 	await lesson.getByLabel('Show differences').check();
-	t.assert.strictEqual(await lesson.locator('.studyCompare mask').count(), 4);
+	t.assert.strictEqual(await lesson.locator('.studyCompare mask').count(), 5);
 	await button('Score').click();
 	const bars = lesson.locator('.studyChart button');
 	const scores = await bars.locator('strong').allTextContents();
-	const xml = await readFile(new URL('../fixtures/layers.svg', import.meta.url), 'utf8');
+	const xml = await readFile(new URL('../fixtures/launch.svg', import.meta.url), 'utf8');
 	const {report} = singlepath.convert(xml, singlepath.loadProfile(), {strategy: 'auto'});
 	t.assert.deepStrictEqual(scores, Object.values(report.auto!.scores).map(String));
 	await bars.first().click();
-	await lesson.getByText('Gap placement', {exact: true}).waitFor();
+	await lesson.getByText('Local treatments', {exact: true}).waitFor();
 	await button('Show math').click();
 	await lesson.getByText('How the scores add up').waitFor();
 	await button('Back to steps').click();
 	await button('Decision').click();
+	await lesson.getByText('Why Mixed?').waitFor();
+	await button('Layers').click();
 	await lesson.getByText('Why Layered Gap?').waitFor();
 	await button('Duotone').click();
 	await lesson.getByText('Why Cutout?').waitFor();
@@ -354,5 +390,75 @@ await test('the strategy guide compares real drafts, explains scores and lets th
 	await page.mouse.up();
 	await result.filter({hasText: 'Layered Gap'}).waitFor();
 	await button('Close').click();
-	t.assert.strictEqual(await page.locator('.panel.selected img').getAttribute('alt'), 'Gap');
+	t.assert.strictEqual(await page.locator('.panel.selected img').getAttribute('alt'), 'Mixed');
+});
+
+await test('region edits stay local, survive comparison and drive the exported SVG', async (t: test.TestContext) => {
+	const server = await createTestServer();
+	t.after(async () => server.close());
+	await server.listen();
+	const browser = await chromium.launch({channel: 'chrome'});
+	t.after(async () => browser.close());
+	const page = await browser.newPage({viewport: {width: 1280, height: 800}});
+	page.setDefaultTimeout(8000);
+	await page.goto(server.resolvedUrls!.local[0]);
+	const button = (name: string) => page.getByRole('button', {name, exact: true});
+	const editor = page.getByRole('region', {name: 'Edit regions', exact: true});
+	const selected = page.locator('.comparison .selected img');
+	const flames = editor.locator('.regionMap path').nth(1);
+	const custom = page.locator('.comparison img[alt=Custom]');
+	const download = page.getByRole('link', {name: 'Download', exact: true});
+	const gap = editor.getByRole('slider');
+	await button('Edit regions').click();
+	await flames.hover();
+	t.assert.strictEqual(await flames.getAttribute('class'), 'highlighted');
+	await flames.click();
+	t.assert.strictEqual(await button('Region 2').getAttribute('aria-pressed'), 'true');
+	t.assert.strictEqual(await gap.inputValue(), '0.5');
+	await gap.press('ArrowRight');
+	t.assert.strictEqual(await button('Gap').getAttribute('aria-pressed'), 'true');
+	await button('Region 1').click();
+	t.assert.strictEqual(await button('Auto').getAttribute('aria-pressed'), 'true');
+	await button('Union').click();
+	await button('Auto').click();
+	await button('Region 2').click();
+	t.assert.strictEqual(await gap.inputValue(), '0.6');
+	await editor.locator('.stage[aria-busy=false] img').waitFor();
+	const expected = await editor.getByAltText('Region result').getAttribute('src');
+	await button('Done').click();
+	await custom.waitFor();
+	t.assert.strictEqual(await selected.getAttribute('alt'), 'Custom');
+	t.assert.strictEqual(await page.locator('.comparison .panel img').last().getAttribute('alt'), 'Mixed');
+	const edit = await download.getAttribute('href');
+	t.assert.ok(edit);
+	t.assert.strictEqual(edit, expected);
+	singlepath.validate(decodeURIComponent(edit.split(',', 2)[1]), singlepath.loadProfile());
+	await page.locator('.comparison img[alt=Mixed]').click();
+	t.assert.notStrictEqual(await download.getAttribute('href'), edit);
+	await custom.click();
+	t.assert.strictEqual(await download.getAttribute('href'), edit);
+	await page.setViewportSize({width: 390, height: 844});
+	await button('Review regions').click();
+	await button('Region 2').click();
+	t.assert.strictEqual(await gap.inputValue(), '0.6');
+	await button('Centered').click();
+	await button('Reset all').click();
+	t.assert.strictEqual(await gap.inputValue(), '0.5');
+	t.assert.strictEqual(await page.evaluate<number>('document.documentElement.scrollWidth'), 390);
+	await button('Cancel').click();
+	t.assert.strictEqual(await download.getAttribute('href'), edit);
+	await button('Edit regions').click();
+	await button('Reset all').click();
+	await button('Done').click();
+	await page.locator('.comparison .selected img[alt=Mixed]').waitFor();
+	await custom.waitFor({state: 'detached'});
+	await button('Import SVG').click();
+	await button('layers').click();
+	await button('Edit regions').click();
+	await button('Region 1').waitFor();
+	t.assert.strictEqual(await editor.locator('.regionMap path').count(), 1);
+	await button('Cutout').click();
+	t.assert.strictEqual(await editor.locator('.paint').count(), 3);
+	await button('Cancel').click();
+	t.assert.strictEqual(await selected.getAttribute('alt'), 'Gap');
 });

@@ -1,8 +1,8 @@
 import type {convert as normalize, Profile} from './dist/index.js';
 
 export {
-	inspect, Review, reference, splitAreas, splitAreasCanvas, validate,
-	type AreaOrder, type GapMode, type Options, type Profile, type Source, type Strategy,
+	analyze, inspect, Review, reference, splitAreas, splitAreasCanvas, validate,
+	type AreaOrder, type GapMode, type Options, type Plan, type PlanRegion, type Profile, type Source, type Strategy,
 } from './dist/index.js';
 
 export function loadProfile(name?: 'generic' | 'compact' | 'simple-icons'): Profile;

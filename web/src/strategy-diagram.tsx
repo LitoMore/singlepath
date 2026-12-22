@@ -6,6 +6,7 @@ export const names: Record<string, string> = {
 	cutout: 'Cutout',
 	'gap-layered': 'Layered Gap',
 	'gap-centered': 'Centered Gap',
+	mixed: 'Mixed',
 };
 
 export const overlays = {
@@ -98,6 +99,10 @@ export function Comparison({drafts, selected, onPick, difference}: CompareProps)
 		<div className='studyCompare'>
 			{Object.entries(names).map(([key, label]) => {
 				const draft = drafts.find(item => item.name === key);
+				if (key === 'mixed' && !draft) {
+					return null;
+				}
+
 				return (
 					<button
 						key={key}

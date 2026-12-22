@@ -55,12 +55,13 @@ export type Profile = {
 	fit?: string;
 	allowExponent?: boolean;
 };
-export const strategies = ['union', 'cutout', 'gap'] as const;
+export const strategies = ['mixed', 'union', 'cutout', 'gap'] as const;
 export type Strategy = typeof strategies[number];
 export type GapMode = 'centered' | 'layered';
 
 // The CLI supplies unvalidated strings. Conversion narrows them to a Decision.
 export type Options = {
+	plan?: Plan;
 	title?: string | undefined;
 	monochrome?: boolean;
 	strategy?: string;
@@ -69,7 +70,34 @@ export type Options = {
 	gap?: number | string | undefined;
 	gapMode?: string | undefined;
 };
+export type Region = {
+	box: {x: number; y: number; w: number; h: number};
+	paints: string[];
+};
+export type RegionDecision = Region & {id?: number} & (
+	| {strategy: 'union'}
+	| {strategy: 'cutout'; color: string[]}
+	| {strategy: 'gap'; gapMode: GapMode; gap?: number}
+);
+export type PlanRegion = Region & {readonly id: number} & (
+	| {strategy: 'union'}
+	| {strategy: 'cutout'; color: string[]}
+	| {strategy: 'gap'; gapMode: GapMode; gap: number}
+);
+export type Plan = {
+	/**
+	Identifies the source, profile and original region layout.
+	*/
+	readonly source: string;
+	/**
+	Auto's original recommendation. Edit the regions to change the result.
+	*/
+	readonly strategy: Strategy;
+	title: string;
+	regions: PlanRegion[];
+};
 export type Decision = {
+	regions?: RegionDecision[];
 	strategy: Strategy;
 	color?: string | string[];
 	gap?: number;

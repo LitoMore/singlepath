@@ -1,9 +1,12 @@
+import {svgPathBbox} from 'svg-path-bbox';
 import type {
 	Part,
 	ClipPart,
 	Source,
 	Profile,
 	Decision,
+	Region,
+	RegionDecision,
 	Layer,
 	GapMode,
 } from './types.ts';
@@ -17,6 +20,7 @@ import {
 import {transform, Review, validPath} from './input.ts';
 import {bounds} from './profile.ts';
 import {paintMap, suggestCutout} from './cutout.ts';
+import {boundaries, overlapMap, overlapThreshold} from './boundaries.ts';
 import {areas} from './winding.ts';
 
 const caps: Record<string, StrokeCap> = {
@@ -97,8 +101,12 @@ function merge(shapes: Path2D[]) {
 	return result;
 }
 
+function connectedAreas(path: Path2D) {
+	return areas(new Path2D(path).simplify().toSVGString());
+}
+
 function winding(path: Path2D) {
-	return areas(new Path2D(path).simplify().toSVGString()).map(part => part.d).join('');
+	return connectedAreas(path).map(part => part.d).join('');
 }
 
 // Walk from the top layer down. Later paint hides earlier paint even when the
@@ -286,21 +294,162 @@ export function analyzePaints(source: Source) {
 	return {...map, masks, diagram};
 }
 
+export class MixedUnavailable extends Review {}
+
+// The union provides exact connected components, including holes and islands.
+// Keep native layers intact unless a single path could span several components.
+function components(union: ReturnType<typeof areas>, layers: Layer[]) {
+	const groups = union.map(({d}) => ({
+		d, box: bounds(d), mask: new Path2D(d), layers: [] as Layer[],
+	}));
+	for (const layer of layers) {
+		const path = layer.shape.toSVGString();
+		if (!path) {
+			continue;
+		}
+
+		const [left, top, right, bottom] = svgPathBbox(path);
+		if (left === right || top === bottom) {
+			continue;
+		}
+
+		const matches = groups.filter(({box: b}) =>
+			b.x < right && left < b.x + b.w && b.y < bottom && top < b.y + b.h,
+		);
+		if (matches.length === 1) {
+			matches[0].layers.push(layer);
+			continue;
+		}
+
+		for (const group of matches) {
+			const shape = combine(layer.shape, group.mask, PathOp.Intersect);
+			if (shape.toSVGString()) {
+				group.layers.push({shape, color: layer.color});
+			}
+		}
+	}
+
+	return groups;
+}
+
+function describe(group: ReturnType<typeof components>[number], visible: Layer[]): Region {
+	const {x, y, w, h} = group.box;
+	return {
+		box: {
+			x, y, w, h,
+		}, paints: [...new Set(visible.map(layer => layer.color))],
+	};
+}
+
+export function describeRegions(source: Source) {
+	const layers = clippedLayers(outlines(source.parts, 5));
+	const union = connectedAreas(merge(layers.map(layer => layer.shape)));
+	return components(union, layers).map(group => ({...describe(group, regions(group.layers)), d: group.d}));
+}
+
+function localDecision(source: Source, group: ReturnType<typeof components>[number], visible: Layer[]): RegionDecision {
+	const region = describe(group, visible);
+	const colors = new Set(region.paints);
+	if (colors.size < 2) {
+		return {...region, strategy: 'union'};
+	}
+
+	const map = paintMap(visible, group.box, colors);
+	const {seams, outline, pairs} = boundaries(source, map);
+	if (seams.length === 0) {
+		return {...region, strategy: 'union'};
+	}
+
+	// Only open an enclosed paint when doing so preserves every distinct
+	// boundary. Unlike a global cutout, the same paint can survive elsewhere.
+	const removed = new Set<string>();
+	for (const {a, b, visible: distinct} of pairs.values()) {
+		if (!distinct) {
+			continue;
+		}
+
+		const isInsideA = outline[a] === 0;
+		const isInsideB = outline[b] === 0;
+		if (isInsideA === isInsideB) {
+			const masks = Array.from(byColor(group.layers).values(), shape => shape.toSVGString());
+			const gapMode = overlapMap({...map, masks}) > overlapThreshold ? 'layered' : 'centered';
+			return {...region, strategy: 'gap', gapMode};
+		}
+
+		removed.add(map.paints[(isInsideA ? a : b) - 1]);
+	}
+
+	return {...region, strategy: 'cutout', color: [...removed]};
+}
+
+function cutout(visible: Layer[], removed: Set<string>) {
+	// Re-parsing the serialized union before subtraction can leave
+	// hairlines along a shared curved clip.
+	return winding(merge(visible.filter(layer => !removed.has(layer.color)).map(layer => layer.shape)));
+}
+
+function mixed(source: Source, groups: ReturnType<typeof components>, fit: number, {regions: edits, gap = 0.5}: Decision) {
+	if (!edits && groups.length < 2) {
+		throw new MixedUnavailable('Mixed needs separate regions with different treatments.');
+	}
+
+	if (edits && groups.length !== edits.length) {
+		throw new Review('The plan no longer matches the connected regions.');
+	}
+
+	const plans = groups.map((group, index) => {
+		const visible = regions(group.layers);
+		const edit = edits?.[index];
+		if (edit) {
+			const {box, paints} = describe(group, visible);
+			if (box.x !== edit.box.x || box.y !== edit.box.y || box.w !== edit.box.w || box.h !== edit.box.h
+				|| paints.length !== edit.paints.length || paints.some((key, i) => key !== edit.paints[i])) {
+				throw new Review('Region ' + index + ' changed. Run analyze again.');
+			}
+		}
+
+		const decision = edit ?? localDecision(source, group, visible);
+		return {group, visible, decision};
+	});
+
+	// Detached single-paint decorations need no treatment. Do not add a
+	// redundant candidate when every multicolor region has the same plan.
+	const choices = new Set(plans.filter(({decision}) => decision.paints.length > 1)
+		.map(({decision}) => decision.strategy === 'gap' ? decision.gapMode : decision.strategy));
+	if (!edits && choices.size < 2) {
+		throw new MixedUnavailable('Mixed needs separate multicolor regions with different treatments.');
+	}
+
+	const shape = plans.map(({group, visible, decision}) => {
+		if (decision.strategy === 'cutout') {
+			return cutout(visible, new Set(decision.color));
+		}
+
+		return decision.strategy === 'gap'
+			? separate(visible, decision.gap ?? gap, fit, decision.gapMode)
+			: group.d;
+	}).join('');
+	return {shape, decisions: plans.map(plan => plan.decision)};
+}
+
 export function geometry(
 	source: Source,
 	p: Profile,
-	{strategy, color, gap = 0.5, gapMode}: Decision,
+	decision: Decision,
 	strokePrecision = 5,
 ) {
+	const {strategy, gap = 0.5, gapMode} = decision;
+	let {color} = decision;
 	const paths = outlines(source.parts, strokePrecision);
 	const layers = clippedLayers(paths);
-	const union =
-		paths.length === 1
+	const canUseOriginal =
+		strategy !== 'mixed'
+		&& paths.length === 1
 		&& source.parts.every(part => part.stroke === 'none' || part.width === 0)
 		&& paths[0].rule === 'nonzero'
-		&& paths[0].clips.length === 0
-			? paths[0].d
-			: winding(merge(layers.map(l => l.shape)));
+		&& paths[0].clips.length === 0;
+	const parts = canUseOriginal ? [] : connectedAreas(merge(layers.map(l => l.shape)));
+	const union = canUseOriginal ? paths[0].d : parts.map(part => part.d).join('');
 	if (!union) {
 		throw new Review('No visible fill after clipping.');
 	}
@@ -334,7 +483,10 @@ export function geometry(
 
 	const originalFit = fit(box);
 	let shape = union;
-	if (strategy !== 'union') {
+	let decisions: RegionDecision[] | undefined;
+	if (strategy === 'mixed') {
+		({shape, decisions} = mixed(source, components(parts, layers), originalFit[0], decision));
+	} else if (strategy !== 'union') {
 		const visible = regions(layers);
 		const visibleColors = new Set(visible.map(layer => layer.color));
 		if (visibleColors.size < 2) {
@@ -363,15 +515,7 @@ export function geometry(
 				throw new Review('Leave at least one visible paint unselected.');
 			}
 
-			// Keep the native curves. Re-parsing the serialized union before
-			// subtraction can leave hairlines along a shared curved clip.
-			shape = winding(
-				merge(
-					visible
-						.filter(layer => !removed.has(layer.color))
-						.map(layer => layer.shape),
-				),
-			);
+			shape = cutout(visible, removed);
 		} else {
 			shape = separate(visible, gap, originalFit[0], gapMode);
 		}
@@ -387,5 +531,6 @@ export function geometry(
 		originalFit,
 		matrix,
 		color,
+		regions: decisions,
 	};
 }

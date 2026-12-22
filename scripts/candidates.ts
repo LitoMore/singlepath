@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import {createCanvas} from '@napi-rs/canvas';
 import {PNG} from 'pngjs';
 import type {Profile, Options} from './types.ts';
-import {convert} from './convert.ts';
+import {treatments} from './convert.ts';
 import {inspect, Review} from './input.ts';
 import {pixels} from './compare.ts';
 
@@ -66,23 +66,10 @@ export function candidates(
 		throw new Review('Use convert for a single paint.');
 	}
 
-	const results = [];
-	const skipped = [];
-	for (const options of [
-		{strategy: 'union'},
-		{strategy: 'cutout', color, suggestCutout: true},
-		{strategy: 'gap', gap, gapMode},
-	]) {
-		try {
-			results.push(convert(xml, profile, {title, ...options}));
-		} catch (error) {
-			if (!(error instanceof Review)) {
-				throw error;
-			}
-
-			skipped.push({strategy: options.strategy, reason: error.message});
-		}
-	}
+	const {results, issues} = treatments(xml, profile, source, {
+		title, color, gap, gapMode,
+	});
+	const skipped = Object.entries(issues).map(([strategy, reason]) => ({strategy, reason}));
 
 	if (results.length === 0) {
 		throw new Review(
@@ -101,7 +88,9 @@ export function candidates(
 	for (const {report, output: svg, png} of results) {
 		const {strategy} = report;
 		let detail = 'All paints';
-		if (strategy === 'cutout') {
+		if (report.regions) {
+			detail = report.regions.length + ' regions';
+		} else if (strategy === 'cutout') {
 			detail = Array.isArray(report.color) ? 'Remove ' + report.color.length + ' paints' : 'Remove ' + report.color;
 		} else if (strategy === 'gap') {
 			detail = report.gapMode + ' · ' + report.gap + ' units';

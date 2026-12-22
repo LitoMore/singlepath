@@ -14,6 +14,7 @@ import {PNG} from 'pngjs';
 import type {candidates} from '../scripts/candidates.ts';
 import {convert} from '../scripts/convert.ts';
 import {loadProfile, validate} from '../scripts/profile.ts';
+import {alphaDifference} from '../scripts/alpha.ts';
 import {pixels} from '../scripts/compare.ts';
 import {Review, validPath} from '../scripts/input.ts';
 import {sampleContour} from '../scripts/winding.ts';
@@ -533,4 +534,104 @@ await test('CLI auto reports its chosen treatment and rejects conflicting overri
 	for (const options of [{gapMode: 'centered'}, {color: 'red'}]) {
 		t.assert.throws(() => convert(fixture, p, {...options, strategy: 'auto'}), /Auto chooses/u);
 	}
+});
+
+await test('Mixed separates the flames and cuts out the rocket window at icon sizes', (t: test.TestContext) => {
+	const xml = readFileSync('fixtures/launch.svg', 'utf8');
+	const {output, report} = convert(xml, p);
+	t.assert.strictEqual(report.auto?.strategy, 'mixed');
+	t.assert.strictEqual(report.strategy, 'mixed');
+	t.assert.strictEqual(output, convert(xml, p, {strategy: 'mixed'}).output);
+	t.assert.strictEqual(validate(output, p).title, 'Launch');
+	t.assert.deepStrictEqual(report.regions, [
+		{
+			box: {
+				x: 1, y: 1, w: 46, h: 46,
+			},
+			paints: ['#59dfff', '#315bff'], strategy: 'cutout', color: ['#59dfff'],
+		},
+		{
+			box: {
+				x: 1, y: 25, w: 22, h: 22,
+			},
+			paints: ['#ffb600', '#ff502e'], strategy: 'gap', gapMode: 'layered',
+		},
+	]);
+	const gap = convert(xml, p, {strategy: 'gap', gapMode: 'layered'});
+	const cutout = convert(xml, p, {strategy: 'cutout', color: '#59dfff'});
+	for (const width of [16, 24, 512]) {
+		const actual = pixels(output, width);
+		const flames = pixels(gap.output, width);
+		const rocket = pixels(cutout.output, width);
+		const expected = Uint8Array.from(rocket);
+		// Only the lower-left quadrant contains the two flames.
+		for (let y = width / 2; y < width; y++) {
+			const start = y * width * 4;
+			expected.set(flames.subarray(start, start + (2 * width)), start);
+		}
+
+		// Rasterizing the combined curves can change edge antialiasing.
+		const error = alphaDifference(actual, expected, width);
+		t.assert.ok(error < (width === 512 ? 0.005 : 0.01));
+		t.assert.ok(error < alphaDifference(actual, flames, width));
+		t.assert.ok(error < alphaDifference(actual, rocket, width));
+	}
+});
+
+await test('a shared compound path can be cut out in one region and separated in another', (t: test.TestContext) => {
+	const xml = svg('<path fill="blue" d="M0 6H5V18H0ZM12 6H24V18H12Z"/>'
+		+ '<path fill="red" d="M5 6H10V18H5ZM16 10H20V14H16Z"/>'
+		+ '<rect fill="red" x="11" width="2" height="2"/>');
+	const {output, report} = convert(xml, p, {strategy: 'mixed', gap: 2});
+	t.assert.deepStrictEqual(report.regions?.map(region => region.strategy), ['cutout', 'gap', 'union']);
+	t.assert.strictEqual(report.gap, 2);
+	// The original artwork fits with a vertical translation of three units.
+	for (const x of [3.5, 6.5, 9, 15, 21]) {
+		t.assert.strictEqual(alpha(output, x, 15), 255);
+	}
+
+	for (const x of [4.5, 5.5, 18]) {
+		t.assert.strictEqual(alpha(output, x, 15), 0);
+	}
+
+	t.assert.strictEqual(alpha(output, 12, 4), 255);
+});
+
+await test('Mixed chooses gap placement locally and preserves holes with detached islands', (t: test.TestContext) => {
+	const xml = svg('<path fill="#257" d="M0 0H24V24H0ZM2 2V22H22V2Z"/>'
+		+ '<path fill="#357" d="M4 5H11V10H4ZM4 13H9V18H4Z"/>'
+		+ '<path fill="#fb0" d="M9 5H18V10H9ZM9 13H18V18H9Z"/>');
+	const {output, report} = convert(xml, p, {strategy: 'mixed', gap: 2});
+	const modes = report.regions?.map(region => region.strategy === 'gap' ? region.gapMode : region.strategy);
+	t.assert.deepStrictEqual(modes, ['union', 'layered', 'centered']);
+	t.assert.strictEqual(alpha(output, 1, 1), 255);
+	t.assert.strictEqual(alpha(output, 3, 3), 0);
+	t.assert.strictEqual(alpha(output, 9.5, 7), 255);
+	t.assert.strictEqual(alpha(output, 9.5, 15), 0);
+	t.assert.strictEqual(alpha(output, 7.5, 7), 0);
+	t.assert.strictEqual(alpha(output, 7.5, 15), 255);
+});
+
+await test('Mixed is optional for uniform artwork and rejects global paint or placement overrides', (t: test.TestContext) => {
+	const xml = readFileSync('fixtures/launch.svg', 'utf8');
+	t.assert.throws(() => convert(fixture, p, {strategy: 'mixed'}), Review);
+	t.assert.throws(() => convert(xml, p, {strategy: 'mixed', color: 'red'}), /--color/u);
+	t.assert.throws(() => convert(xml, p, {strategy: 'mixed', gapMode: 'layered'}), /--gap-mode/u);
+	t.assert.throws(() => convert(xml, p, {strategy: 'mixed', gap: 0}), /positive/u);
+	t.assert.strictEqual(convert(fixture, p).report.auto?.scores.mixed, undefined);
+});
+
+await test('CLI includes Mixed in applicable candidate sheets and reproduces the draft', (t: test.TestContext) => {
+	const file = 'fixtures/launch.svg';
+	const out = join(temporary(t), 'designs');
+	const run = cli('candidates', file, '--gap', '0.75', '-o', out);
+	t.assert.strictEqual(run.status, 0, run.stderr);
+	const report = JSON.parse(run.stdout) as ReturnType<typeof candidates>;
+	t.assert.deepStrictEqual(report.candidates.map(item => item.strategy), ['mixed', 'union', 'cutout', 'gap']);
+	t.assert.strictEqual(report.candidates[0].regions?.length, 2);
+	t.assert.deepStrictEqual(report.skipped, []);
+	const direct = cli('convert', file, '--strategy', 'mixed', '--gap', '0.75');
+	t.assert.strictEqual(direct.status, 0, direct.stderr);
+	t.assert.strictEqual(direct.stdout, readFileSync(join(out, 'mixed.svg'), 'utf8'));
+	t.assert.ok(existsSync(join(out, 'mixed.png')));
 });

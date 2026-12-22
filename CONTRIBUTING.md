@@ -11,7 +11,7 @@ npm ci
 npm run dev -w web
 ```
 
-Open the URL Vite prints. This installation also includes the CLI, tests and lint tools.
+Open the URL Vite prints. The editor and strategy guide start with [Launch](fixtures/launch.svg). Auto should pick Mixed and preserve both the open window and the gap between the flames. This installation also includes the CLI, tests and lint tools.
 
 The React worker and the npm browser build share `web/src/browser.ts` for conversion and `splitAreas`. Both use PathKit and resvg WebAssembly. The npm entry also exports `splitAreasCanvas` from `web/src/browser-canvas.ts`, which pairs PathKit with `OffscreenCanvas`. The Node.js and browser builds of Skia can serialize curves differently, so compare rendered icons when checking changes across runtimes.
 
@@ -25,7 +25,7 @@ npm ci --workspaces=false --omit=dev --ignore-scripts
 
 Node runs the TypeScript sources directly. Check the installation with `node scripts/singlepath.ts --help`, then try the [CLI examples](references/cli.md).
 
-To install the [agent skill](SKILL.md), place the project in a directory named `singlepath` under your agent's skills directory. Keep the scripts, profiles, references and dependencies together.
+To install the [agent skill](SKILL.md), place the project in a directory named `singlepath` under your agent's skills directory. Keep the scripts, profiles, references and dependencies together. Include `fixtures/` to run the documented examples.
 
 ## Check changes
 
@@ -55,6 +55,10 @@ The package root selects `dist/browser.js` for the browser condition. Keep it to
 When changing the browser API, check `browser.d.ts` and run the browser tests. They cover conditional resolution, offline conversion, previews and splitting. A Vite consumer imports only `splitAreasCanvas` and verifies that one WASM binary remains.
 
 The Areas editor and **How sorting works** dialog share the [ordering logic](scripts/area-order.ts). When changing it, check [the formulas and examples](references/area-order.md) and [geometry tests](test/areas.test.ts). The [browser tests](test/browser.ts) also run the editor against a local Vite server and check color retention, exports and the guide’s ring and grid examples.
+
+## Update the cover and sharing images
+
+The README cover uses Launch. The Open Graph and GitHub social previews use Layers. The [artwork notes](assets/cover.prompt.md) include conversion commands and PNG export steps. Check updated images at thumbnail size and keep the sharing descriptions in `web/index.html` in sync.
 
 ## Deploy to GitHub Pages
 

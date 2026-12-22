@@ -1,6 +1,6 @@
 ---
 name: singlepath
-description: Convert existing SVG icons to one monochrome path, normalize bounds or audit an icon library against a profile. Use for stroke outlining, duotone and multicolor conversion, Simple Icons preparation, SVGO optimization or splitting and ordering disconnected areas for recoloring.
+description: Convert existing SVG icons to one monochrome path, normalize bounds or audit an icon library against a profile. Use for stroke outlining, duotone and multicolor icons, combining gaps and cutouts across regions, Simple Icons preparation, SVGO optimization or splitting and ordering areas for recoloring.
 license: MIT
 metadata:
   author: LitoMore
@@ -32,6 +32,16 @@ Prefer an approved monochrome variant when available. Honor the user's explicit 
 
 Report the selected `strategy` and any Cutout `color` or Gap `gapMode` and `gap`. For automatic selection, include the reason and confidence from `auto`. Low confidence can still return exit 0. Flag it for review and compare drafts if a recognizable detail is at risk. See [how the choices are scored](references/monochrome.md#automatic-selection).
 
+### Mixed treatments
+
+Keep the whole icon together. Mixed can combine treatments when at least two disconnected multicolor regions need different strategies or gap placements. It chooses one treatment per connected region. If the user needs different edits within one connected region, explain that limitation.
+
+Read `regions` in the conversion report. Summarize the shared `gap` width and describe the visible result for each part. Check repeated colors locally. For example, [Launch](references/cli.md#combine-treatments-across-regions) uses Cutout for the rocket’s window and Layered Gap between the flames. Verify that the window is transparent and the two flames stay distinct at the target size.
+
+For local overrides, [edit a conversion plan](references/cli.md#edit-a-conversion-plan). Run `node scripts/singlepath.ts analyze source.svg -o plan.json` with the target profile. Locate regions by their source bounds and paints. Edit only the requested treatments, then run `node scripts/singlepath.ts convert source.svg --plan plan.json -o icon.svg --preview review.png` with the same profile. Report each changed region’s settings. Regenerate the plan if the source or profile changes.
+
+For visual review in the web editor, use [Edit regions](references/monochrome.md#adjust-one-region-in-the-browser) to select a source region, adjust its treatment and compare the live result at icon sizes. Choose **Done** and export the **Custom** preview. Shared links omit local edits. Use **Output → Areas** for coloring the converted path.
+
 ### Compare drafts
 
 Zero opacity contributes no paint. The preview preserves constant opacity on groups, shapes, fills and strokes. The output uses solid geometry. Treat different opacity levels of the same color as separate paints. Check `colors` and `translucent` in the inspection report before deciding whether a faint layer is decorative or part of the symbol.
@@ -42,7 +52,7 @@ node scripts/singlepath.ts candidates source.svg --profile generic -o designs
 
 1. Use the target profile and title. Open `designs/comparison.png` and read `designs/report.json`, including `skipped`. Show the comparison and explain which recognizable details survive at the target size.
 2. Check the outer contour, interior marks and small islands. Cutout suggests enclosed paints and can include similar edge shades. For stacked shapes, try a layered gap. For adjacent peers, try a centered gap. Compare both in fresh directories if the stacking is ambiguous.
-3. For Cutout, pass each selected key from `colors` in a separate quoted `--color` argument in the same command. Keep at least one visible paint. For Gap, carry both width and placement through to `convert`. If a design choice is still needed, explain the tradeoff and ask which version to keep.
+3. For Cutout, pass each selected key from `colors` in a separate quoted `--color` argument in the same command. Keep at least one visible paint. For Gap, carry both width and placement through to `convert`. For Mixed, pass `--strategy mixed` with the shared `--gap` width. Omit `--color` and `--gap-mode`. If a design choice is still needed, explain the tradeoff and ask which version to keep.
 4. Report `alphaDifference` against the fitted source and `optimizationDifference` for the conversion check. Making translucent regions solid can increase the first value even when the outline is exact. Inspect the small preview for lost interior details.
 
 ## Optional recoloring

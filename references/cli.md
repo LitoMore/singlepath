@@ -17,14 +17,52 @@ To recolor the frame and dot independently, open the converted SVG in the [web e
 ## Choose a treatment automatically
 
 ```sh
-node scripts/singlepath.ts convert fixtures/layers.svg -o layers.svg --preview layers.png
+node scripts/singlepath.ts convert fixtures/launch.svg -o launch.svg --preview launch.png
 ```
 
 `convert` defaults to `--strategy auto` and needs no strategy confirmation. You can run it directly. If you run `inspect` first and it exits 2 solely because it found multiple paints, proceed with `convert`.
 
-For `layers.svg`, look for `"strategy": "gap"`, `"gapMode": "layered"` and `"gap": 0.5` in the JSON report. For Cutout, `color` lists the removed paint or paints. The `auto` object gives a reason, confidence and scores for successful candidates. A successful conversion exits 0 even when `auto.confidence` is `low`. Check the preview at the intended size.
+For `launch.svg`, look for `"strategy": "mixed"` and `"gap": 0.5` in the JSON report. In `regions`, the rocket body uses `"strategy": "cutout"` with `"color": ["#59dfff"]` and the flames use `"strategy": "gap"` with `"gapMode": "layered"`. The `auto` object gives a reason, confidence and scores for successful candidates. A successful conversion exits 0 even when `auto.confidence` is `low`. Check the preview at the intended size.
 
 Use `--gap` to compare both placements at a different width. To set `--color` yourself, specify `--strategy cutout`. To set `--gap-mode`, specify `--strategy gap`. The `--monochrome` alias forces Union and conflicts with an explicit `--strategy auto`.
+
+## Edit a conversion plan
+
+Use `inspect` for source details and `analyze` to discover regions and their recommended treatments. Omit `-o` to print the plan as JSON.
+
+```sh
+node scripts/singlepath.ts analyze fixtures/launch.svg -o launch-plan.json
+```
+
+In `launch-plan.json`, find the region whose `strategy` is `gap` and change its `gap` from 0.5 to 0.8. Leave the window’s Cutout region alone. Then apply the plan.
+
+```sh
+node scripts/singlepath.ts convert fixtures/launch.svg --plan launch-plan.json -o edited.svg --preview edited.png
+node scripts/singlepath.ts validate edited.svg
+```
+
+Keep `source`, the recommended top-level `strategy` and each region’s `id`, `box` and `paints` intact. The box uses source coordinates. Region IDs start at zero and stay with their regions when you reorder the list. Edit each region independently.
+
+| Region strategy | Settings |
+| --- | --- |
+| `union` | Keep all visible paints solid. |
+| `cutout` | Set `color` to a nonempty array of exact keys from that region’s `paints`. Leave at least one paint. |
+| `gap` | Set a positive `gap` in output units and choose `centered` or `layered` for `gapMode`. |
+
+Use the same SVG text and profile. If either changes, run `analyze` again. You can override the title with `--title`. Omit `--strategy`, `--monochrome`, `--color`, `--gap` and `--gap-mode` when using `--plan`. Read the applied settings from `report.regions` in the API or `regions` in the CLI report. An edited plan can use different widths in different regions.
+
+## Combine treatments across regions
+
+To reproduce the path used in the README cover, increase the gap to 0.8 output units. The cover applies a navy fill to the exported path.
+
+```sh
+node scripts/singlepath.ts convert fixtures/launch.svg --strategy mixed --gap 0.8 -o launch-cover.svg
+node scripts/singlepath.ts validate launch-cover.svg
+```
+
+Mixed chooses Cutout for the window and Layered Gap for the flames. Read `regions` in the JSON report to see each region's source bounds, paints and treatment. The gap width applies to all gaps. Mixed picks its own paints and gap placements, so omit `--color` and `--gap-mode`.
+
+Mixed requires at least two disconnected multicolor regions with different treatments or gap placements. If the icon does not qualify, explicit Mixed requests exit 2 for review. Auto and `candidates` omit that option. When available, `candidates` writes `mixed.svg` and `mixed.png` alongside the other drafts.
 
 ## Compare multicolor drafts
 
@@ -65,7 +103,7 @@ For your own library, copy [generic.json](../profiles/generic.json), adjust the 
 
 ## Read the report
 
-`alphaDifference` measures the change from the fitted source, including changes in opacity. `optimizationDifference` measures the error after the chosen design is applied. Union checks against a rendering with every visible paint made opaque. Cutout and Gap check against their unrounded edited geometry. Always review the preview at the target size.
+`alphaDifference` measures the change from the fitted source, including changes in opacity. `optimizationDifference` measures the error after the chosen design is applied. Union checks against a rendering with every visible paint made opaque. Cutout, Gap and Mixed check against their unrounded edited geometry. Always review the preview at the target size.
 
 Without `-o`, `convert` writes SVG to stdout and the JSON report to stderr. Run `node scripts/singlepath.ts --help` for all options.
 

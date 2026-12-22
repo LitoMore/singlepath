@@ -1,4 +1,5 @@
 import {
+	analyze as plan,
 	convert as normalize,
 	splitAreas as split,
 	type Options,
@@ -21,6 +22,14 @@ export function loadProfile(name: keyof typeof profiles = 'generic'): Profile {
 	}
 
 	return {...profiles[name]};
+}
+
+export function analyze(...arguments_: Parameters<typeof plan>) {
+	try {
+		return plan(...arguments_);
+	} finally {
+		dispose();
+	}
 }
 
 export function convert(xml: string, profile: Profile, options?: Options) {

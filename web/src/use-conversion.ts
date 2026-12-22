@@ -9,6 +9,8 @@ import type {
 	StudyResult,
 	AreaRequest,
 	AreaResult,
+	RegionRequest,
+	RegionResult,
 	RequestData,
 	Result,
 } from './types.ts';
@@ -92,12 +94,13 @@ export function useConversion(settings: RequestData) {
 		};
 	}, [settings, failed, ready]);
 
-	const requestExample = useCallback(<T extends AreaRequest | StudyRequest>(request: T, receive: (data: T extends AreaRequest ? AreaResult : StudyResult) => void) => {
+	const requestExample = useCallback(<T extends AreaRequest | StudyRequest | RegionRequest, R extends AreaResult | StudyResult | RegionResult>(request: T, receive: (data: R) => void) => {
 		const channel = new MessageChannel();
 		const timeout = setTimeout(() => {
-			receive({error: 'The SVG engine timed out. Try again.'});
+			channel.port1.close();
+			receive({error: 'The SVG engine timed out. Try again.'} as R);
 		}, 20_000);
-		channel.port1.addEventListener('message', ({data}: MessageEvent<T extends AreaRequest ? AreaResult : StudyResult>) => {
+		channel.port1.addEventListener('message', ({data}: MessageEvent<R>) => {
 			clearTimeout(timeout);
 			channel.port1.close();
 			receive(data);
@@ -124,8 +127,9 @@ export function useConversion(settings: RequestData) {
 
 	return {
 		// The worker installs its message handler only after WebAssembly initializes.
-		requestAreas: ready ? requestExample<AreaRequest> : undefined,
-		requestStudy: ready ? requestExample<StudyRequest> : undefined,
+		requestAreas: ready ? requestExample<AreaRequest, AreaResult> : undefined,
+		requestStudy: ready ? requestExample<StudyRequest, StudyResult> : undefined,
+		requestRegions: ready ? requestExample<RegionRequest, RegionResult> : undefined,
 		result,
 		error,
 		loading,

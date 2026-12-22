@@ -21,7 +21,6 @@ const featured = [
 	'lucide:camera',
 	'logos:figma',
 	'simple-icons:iconify',
-	'flat-color-icons:landscape',
 	'tabler:bike',
 	'logos:slack-icon',
 	'mdi:heart-multiple',

@@ -8,7 +8,8 @@ import {
 	type Source,
 } from './types.ts';
 import {rankTreatments} from './auto.ts';
-import {geometry} from './geometry.ts';
+import {createPlan, readPlan} from './plan.ts';
+import {describeRegions, geometry, MixedUnavailable} from './geometry.ts';
 import {
 	inspect,
 	validPath,
@@ -41,7 +42,24 @@ type Conversion = ReturnType<typeof convertOne>;
 type Recommendation = ReturnType<typeof rankTreatments>['recommendation'];
 type Result = Omit<Conversion, 'report'> & {report: Conversion['report'] & {auto?: Recommendation}};
 
+export function analyze(xml: string, profile: Profile, {gap, title}: {gap?: number; title?: string} = {}) {
+	const source = inspect(xml);
+	const {results} = treatments(xml, profile, source, {strategy: 'auto', gap, title});
+	const {report} = results[0];
+	return createPlan(xml, profile, report.regions ?? describeRegions(source), report);
+}
+
 export function convert(xml: string, p: Profile, options: Options = {}): Result {
+	if (options.plan !== undefined) {
+		if (options.strategy !== undefined || options.monochrome === true || options.gap !== undefined
+			|| options.gapMode !== undefined || options.color !== undefined || options.suggestCutout === true) {
+			throw new Error('A plan cannot be combined with strategy, monochrome, gap, gap mode or color overrides.');
+		}
+
+		const decision = readPlan(xml, p, options.plan);
+		return applyDecision(xml, p, inspect(xml), {...decision, title: options.title ?? options.plan.title});
+	}
+
 	const {monochrome = false, strategy = monochrome ? 'union' : 'auto'} = options;
 	if (monochrome && strategy !== 'union') {
 		throw new Error('--monochrome is an alias for --strategy union.');
@@ -49,7 +67,7 @@ export function convert(xml: string, p: Profile, options: Options = {}): Result 
 
 	if (strategy !== 'auto') {
 		if (!isStrategy(strategy)) {
-			throw new Error('Choose auto, union, cutout or gap.');
+			throw new Error('Choose auto, mixed, union, cutout or gap.');
 		}
 
 		return convertOne(xml, p, {...options, strategy}, inspect(xml));
@@ -75,6 +93,8 @@ export function treatments(xml: string, p: Profile, source: Source, {title, gap,
 		for (const mode of isAuto ? ['centered', 'layered'] : [gapMode]) {
 			choices.push({strategy: 'gap', gapMode: mode, gap});
 		}
+
+		choices.push({strategy: 'mixed', gap});
 	}
 
 	for (const choice of choices) {
@@ -87,11 +107,15 @@ export function treatments(xml: string, p: Profile, source: Source, {title, gap,
 				throw error;
 			}
 
-			issues[choice.strategy] = error.message;
+			if (!(error instanceof MixedUnavailable)) {
+				issues[choice.strategy] = error.message;
+			}
 		}
 	}
 
 	if (!isAuto) {
+		// Keep display order separate from Auto's tie-breaking order.
+		results.sort((a, b) => strategies.indexOf(a.report.strategy) - strategies.indexOf(b.report.strategy));
 		return {results, issues, recommendation: undefined};
 	}
 
@@ -133,8 +157,8 @@ function convertOne(
 		throw new Error('--color applies only to cutout.');
 	}
 
-	if (strategy !== 'gap' && gap !== undefined) {
-		throw new Error('--gap applies only to gap.');
+	if (strategy !== 'gap' && strategy !== 'mixed' && gap !== undefined) {
+		throw new Error('--gap applies only to gap and mixed.');
 	}
 
 	if (strategy !== 'gap' && gapMode !== undefined) {
@@ -166,6 +190,9 @@ function convertOne(
 		}
 
 		decision.gapMode = gapMode;
+	}
+
+	if (strategy === 'gap' || strategy === 'mixed') {
 		const width = Number(gap ?? 0.5);
 		if (
 			!Number.isFinite(width)
@@ -178,7 +205,12 @@ function convertOne(
 		decision.gap = width;
 	}
 
-	title = (title ?? source.title).trim().replaceAll(/\s+/gu, ' ');
+	return applyDecision(xml, p, source, {...decision, title: title ?? source.title});
+}
+
+function applyDecision(xml: string, p: Profile, source: Source, {title, ...decision}: Decision & {title: string}) {
+	const {strategy} = decision;
+	title = title.trim().replaceAll(/\s+/gu, ' ');
 	if (p.requireTitle && !title) {
 		throw new Review('Provide the correct icon name with --title.');
 	}
@@ -245,7 +277,12 @@ function exportIcon(
 		originalFit,
 		matrix: fit,
 		color: removed,
+		regions,
 	} = geometry(source, p, decision, strokePrecision);
+	if (regions) {
+		decision.regions = regions;
+	}
+
 	if (removed !== undefined) {
 		decision.color = removed;
 	}

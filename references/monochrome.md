@@ -4,10 +4,28 @@ Start with the feature that makes the mark recognizable at its intended size. Co
 
 | What you see                                                        | Try                            | What to check                                                                                    |
 | ------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------ |
+| Separate parts need different treatments                            | Mixed                          | Check each opening and any paint that appears in more than one region.                           |
 | The outside shape alone identifies the mark                         | Union                          | White is opaque too. Check for a lost symbol, letter or seam inside the silhouette.              |
 | A badge encloses a symbol, text outline or other contrasting detail | Cutout                         | Keep the frame continuous where the source has a rim. Look for filled counters and missing dots. |
 | One shape overlaps another                                          | Gap with `--gap-mode layered`  | The upper edge stays intact. The full gap comes out of the lower shape.                          |
 | Two shapes meet as peers                                            | Gap with `--gap-mode centered` | Each side gives up half the gap. Check narrow tips on both sides.                                |
+
+## Combine treatments with Mixed
+
+The editor and the strategy guide open with **Launch**. You can return to it through **Import SVG → launch**. The blue rocket encloses its cyan window, so Cutout turns the window into an opening. The yellow flame overlaps the orange flame, so Layered Gap trims a narrow band from the orange flame. Both regions keep their relative size and position in one path.
+
+A region is a connected piece of the original solid silhouette. One SVG path can span multiple regions, and several elements can form one region. Mixed chooses a treatment within each region. A color cut out of one region can stay solid in another. Selecting a Cutout paint or Gap mode switches to the corresponding whole-icon treatment. Adjusting **Gap width** while Mixed is selected keeps Mixed active.
+
+### Adjust one region in the browser
+
+Choose **Edit regions** to start from the automatic recommendations or reopen your saved edits. Hover over the original to highlight a connected region. Click or tap it, or select its row in the list. A region can contain several source shapes. Each row shows its outline, visible paints and current treatment.
+
+- **Auto** restores the recommendation for this region. You can keep other regions on manual settings.
+- **Union** fills the region with a solid silhouette.
+- **Cutout** removes the selected paints only in this region. At least one paint must remain.
+- **Gap** provides a local width and a choice of Layered or Centered placement.
+
+Regions with one visible paint stay solid. If a gap removes a detail, reduce its width or restore Auto. **Done** is available once the current preview passes conversion checks. It returns you to the comparison row with **Custom** selected when there are edits. **Cancel** leaves the previous output intact. To recolor the finished path, use **Output → Areas**.
 
 ## Automatic selection
 
@@ -20,7 +38,8 @@ Selecting a treatment preview, choosing Cutout paints or changing the Gap mode o
 1. Look for shared boundaries on a padded 512 × 512 map of visible paints. Ignore similar shades when both the Oklab distance including gradient radii and the opacity difference are at most 0.06. With no distinct boundary, prefer Union. A detached dot in a transparent hole needs no added gap.
 2. Check which boundaries survive the suggested Cutout. Removing both paints loses the separator. Removing a paint that touches transparency can damage a silhouette, including a dot inside a frame.
 3. Favor Layered Gap when original paints overlap on more than 1% of the painted pixels. Otherwise favor Centered Gap. Score local contrast around the original boundaries in the 16 px and 24 px previews for both Gap placements and Cutout.
-4. Rank successful treatments. Confidence compares the winner to the next different treatment, counting both Gap modes as one treatment. A score below 75 or a lead under 5 points gives low confidence. A lead of 15 or more gives high confidence when the score reaches 75. Other results have medium confidence.
+4. Consider Mixed when at least two multicolor regions call for different treatments or gap placements. Regions without distinct shared edges use Union. Use Cutout when each distinct edge separates an enclosed paint from a paint touching transparency. Otherwise choose Gap based on local overlap. Give Mixed 75 points plus up to 25 for contrast across the full icon.
+5. Rank successful treatments. Confidence compares the winner to the next different treatment, counting both Gap modes as one treatment. A score below 75 or a lead under 5 points gives low confidence. A lead of 15 or more gives high confidence when the score reaches 75. Other results have medium confidence.
 
 Scores are heuristics. Small details, shifted edges after refitting and intentional notches can mislead the comparison. Check the selected preview before export.
 
@@ -51,7 +70,7 @@ The browser's **Cutout paint → Auto-select paints** button and the CLI's `cand
 - **Trace the visible outline.** Account for clipping, strokes and overpainting. A final stroke can belong to the frame. Enclosed transparent holes are separate from the outside background. A color used both inside and on the rim needs special care because choosing it affects every visible occurrence.
 - **Check related shades.** When one paint owns most of the outline, an edge region touching that paint can match an enclosed detail. The converter compares perceptual color distances in Oklab and checks contrast against the dominant paint. This also works for dark marks on a light background. A detached accent or an unresolved `currentColor` needs visual judgment.
 - **Check the entire gradient.** Each opaque linear or radial gradient counts as one paint. A close match at just one stop can hide a large change across the gradient. Inspect the full range before including it. Preserve the exact local reference from `inspect`.
-- **Check the resulting opening.** An edge cut can turn a closed hole into a notch. When all paints reach the outside, the proposed cut may remove a whole component. Compare Gap if both shapes need to survive. If only one occurrence of a shared paint should be removed, flag the need for a selective vector edit.
+- **Check the resulting opening.** An edge cut can turn a closed hole into a notch. When all paints reach the outside, the proposed cut may remove a whole component. Compare Gap if both shapes need to survive. If only one occurrence of a shared paint should be removed, check Mixed when available. A selective vector edit may still be needed within a connected region.
 
 The [specification](specification.md#monochrome-strategies) describes the sampling and thresholds. They guide the suggestion. The actual cut uses vector regions. Very thin borders can disappear in the sampled view, so inspect the enlarged outline as well as the small icon.
 
@@ -67,6 +86,7 @@ node scripts/singlepath.ts convert weread.source.svg --strategy cutout --color '
 
 ## Carry the selection through to export
 
+- For Mixed use `--strategy mixed --gap 0.5` or substitute the width from your draft. Keep the same source and profile so the converter can repeat the regional decisions. See the [Launch example](cli.md#combine-treatments-across-regions).
 - For Union use `--strategy union` or `--monochrome`.
 - For Cutout repeat `--color` once per chosen paint. Pass the whole set in one call so later overpainting and transparent holes survive. Leave at least one visible paint. In the browser, **Invert** swaps removed and retained paints. Check for a saved selection when reopening a shared link.
 - For Gap specify both the width and the placement, for example `--strategy gap --gap 0.5 --gap-mode layered`. The CLI defaults to centered for `--strategy gap`. Automatic selection compares both placements. Width is in output units. Reduce it if a stroke or island disappears and check the result at the target size again.

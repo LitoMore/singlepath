@@ -1,9 +1,16 @@
 import type {rankTreatments} from '../../scripts/auto.ts';
 import type {Area} from '../../scripts/area-order.ts';
-import type {Strategy, GapMode} from '../../scripts/types.ts';
+import type {
+	Strategy,
+	GapMode,
+	Plan,
+	RegionDecision,
+} from '../../scripts/types.ts';
 
 export type Profile = 'generic' | 'compact' | 'simple-icons';
+export type CustomPlan = Plan & {editedIds: number[]};
 export type RequestData = {
+	plan?: CustomPlan | undefined;
 	isAutomatic: boolean;
 	xml: string;
 	profile: Profile;
@@ -17,6 +24,7 @@ export type Result = {
 	auto?: {strategy: Strategy; confidence: string; reason: string};
 	gapMode?: GapMode;
 	original?: string;
+	regions?: RegionDecision[];
 	colors: string[];
 	swatches: Record<string, {label: string; swatch: string}>;
 	cutout: string[];
@@ -24,7 +32,7 @@ export type Result = {
 	viewBox: number[];
 	variants: Partial<
 		Record<
-			Strategy,
+			Strategy | 'custom',
 			{
 				svg: string;
 				path: string;
@@ -35,10 +43,17 @@ export type Result = {
 			}
 		>
 	>;
-	issues: Partial<Record<Strategy, string>>;
+	issues: Partial<Record<Strategy | 'custom', string>>;
 };
 
-export {type Strategy, type GapMode} from '../../scripts/types.ts';
+export {
+	type Strategy, type GapMode, type Plan, type PlanRegion,
+} from '../../scripts/types.ts';
+
+export type RegionRequest = {edit: RequestData; draft?: Plan};
+export type RegionPreview = NonNullable<Result['variants']['custom']>;
+export type RegionLayout = {plan: Plan; paths: string[]; viewBox: string; original: string};
+export type RegionResult = {preview: RegionPreview; layout?: RegionLayout} | {error: string};
 
 export type AreaRequest = {path: string; size: number; sample?: boolean};
 export type AreaResult = {parts: Area[]; samples?: Array<Array<[number, number]>>} | {error: string};

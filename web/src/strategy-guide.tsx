@@ -2,7 +2,7 @@ import {useEffect, useState, type CSSProperties} from 'react';
 import {Calculator, Check, RotateCcw} from 'lucide-react';
 import type {Study} from './types.ts';
 import type {useConversion} from './use-conversion.ts';
-import {examples} from './examples.ts';
+import {defaultExample, examples} from './examples.ts';
 import {LessonControls, usePlayback} from './lesson-playback.tsx';
 import {
 	Comparison,
@@ -19,10 +19,11 @@ import './strategy-guide.css';
 
 const steps = ['Analyze', 'Boundaries', 'Compare', 'Score', 'Decision'];
 const last = steps.length - 1;
-const layouts = ['Layers', 'Duotone', 'Orbit', 'Shield', 'Move a shape'];
+const layouts = [defaultExample.title, 'Layers', 'Duotone', 'Orbit', 'Shield', 'Move a shape'];
 const layerKeys = Object.keys(overlays) as Overlay[];
 const percent = (value: number) => (value * 100).toFixed(1) + '%';
 const description: Record<string, string> = {
+	mixed: 'Choose a treatment for each disconnected region while keeping the scale of the full icon.',
 	union: 'Merge all visible paint. The silhouette stays solid wherever two colors meet.',
 	cutout: 'Remove the suggested paint. An enclosed mark becomes transparent, but a paint on the outside can leave a notch.',
 	'gap-layered': 'Keep the upper edge intact and cut the full gap from the shape below it.',
@@ -102,6 +103,10 @@ function Drawing({x, move, paint}: {x: number; move: (x: number) => void; paint:
 function explanation(study: Study) {
 	const {drafts, analysis, recommendation} = study;
 	const best = drafts[0];
+	if (best.name === 'mixed') {
+		return 'Cutout turns the cyan window into a round opening. Layered Gap follows the curve of the yellow flame and trims the orange flame underneath.';
+	}
+
 	if (best.name === 'union') {
 		return recommendation.reason + ' Adding space or removing a color would change the artwork unnecessarily.';
 	}
@@ -138,6 +143,7 @@ function MathNotes({study, draft}: {study: Study; draft: Draft}) {
 				<strong>{names[draft.name]}</strong>
 				<span>{Object.values(draft.points).map(n => Number(n.toFixed(2))).join(' + ')} ≈ {draft.score}</span>
 			</div>
+			<h3>Union</h3>
 			<p>With no distinct shared edge, Union scores 100 and the other options score 0. Otherwise Union scores 30.</p>
 			<h3>Cutout</h3>
 			<p>
@@ -149,6 +155,8 @@ function MathNotes({study, draft}: {study: Study; draft: Draft}) {
 				Start at 65. Overlap covers {percent(analysis.overlap)} of the painted area.
 				Above 1%, Layered gets 10 extra points. Otherwise Centered gets them. Contrast adds up to 20.
 			</p>
+			<h3>Mixed</h3>
+			<p>When regions need different treatments, start at 75 and add up to 25 for contrast across the whole icon.</p>
 			<h3>Small-size contrast</h3>
 			<p>
 				At each shared edge, measure the highest and lowest opacity in a 3 × 3 pixel window.
@@ -440,7 +448,7 @@ export default function StrategyGuide({requestStudy, shouldAutoPlay}: Props) {
 										<CompareNotes
 											draft={selected}
 											difference={difference}
-											hasAll={drafts.length === 4}
+											hasAll={drafts.filter(item => item.strategy === 'gap').length === 2}
 											toggle={() => {
 												finish();
 												showDifference(!difference);
