@@ -362,6 +362,46 @@ await test('the strategy guide compares real drafts, explains scores and lets th
 	await button('Back to steps').click();
 	await button('Decision').click();
 	await lesson.getByText('Why Mixed?').waitFor();
+	await lesson.getByText(/cyan window/u).waitFor();
+	await button('Fox').click();
+	await lesson.getByText(/whole face is one connected region/u).waitFor();
+	const stages = lesson.locator('.studyWinner path');
+	const frames = await stages.all();
+	t.assert.strictEqual(frames.length, 3);
+	const paths = await Promise.all(frames.map(async item => item.getAttribute('d')));
+	// Sample the lesson clock directly so slow frames cannot skip a stage.
+	const labels = await page.evaluate<string[]>(`(() => {
+		const sequence = document.querySelector('.studySequence');
+		const stages = [...sequence.querySelectorAll('strong')];
+		const labels = [0.1, 0.45, 0.8, 1].map(time => {
+			sequence.style.setProperty('--sortTime', String(time));
+			return stages.filter(stage => getComputedStyle(stage).opacity === '1').map(stage => stage.textContent).join();
+		});
+		sequence.style.removeProperty('--sortTime');
+		return labels;
+	})()`);
+	t.assert.deepStrictEqual(labels, ['Union', 'Cutout', 'Layered Gap', 'Mixed']);
+	await button('Boundaries').click();
+	await lesson.getByText(/cheek boundary/u).waitFor();
+	await button('Compare').click();
+	const previews = await Promise.all(['Mixed', 'Cutout', 'Union'].map(async name => button(name).locator('span svg').first().locator('path').getAttribute('d')));
+	t.assert.deepStrictEqual(previews, paths);
+
+	await button('Decision').click();
+	async function checkSequence(name: string, detail: string) {
+		await button(name).click();
+		await lesson.getByText(detail).waitFor();
+		t.assert.strictEqual(await lesson.locator('.studySequence mask').count(), 2);
+		t.assert.strictEqual(await lesson.locator('.studyResult').innerText(), 'Mixed');
+	}
+
+	await checkSequence('Ladybug', 'six spots');
+	await checkSequence('Mushroom', 'three spots');
+	await checkSequence('Gamepad', 'directional pad');
+	await checkSequence('Camera', 'lens ring');
+	await button('Launch').click();
+	await lesson.getByText(/cyan window/u).waitFor();
+	t.assert.strictEqual(await lesson.locator('.studyWinner mask').count(), 0);
 	await button('Layers').click();
 	await lesson.getByText('Why Layered Gap?').waitFor();
 	await button('Duotone').click();
@@ -374,6 +414,12 @@ await test('the strategy guide compares real drafts, explains scores and lets th
 	await page.setViewportSize({width: 390, height: 844});
 	await page.emulateMedia({reducedMotion: 'reduce'});
 	await guide.click();
+	await button('Fox').click();
+	await button('Decision').click();
+	await lesson.getByText(/whole face is one connected region/u).waitFor();
+	const opacity = await page.evaluate<string[]>('Array.from(document.querySelectorAll(".studyWinner path"), item => getComputedStyle(item).opacity)');
+	t.assert.deepStrictEqual(opacity, ['1', '0', '0']);
+	t.assert.ok(await lesson.evaluate((node: {scrollWidth: number; clientWidth: number}) => node.scrollWidth <= node.clientWidth));
 	await button('Move a shape').click();
 	const result = lesson.locator('.sortExperiment [aria-live]');
 	await result.filter({hasText: 'Layered Gap'}).waitFor();
@@ -461,4 +507,16 @@ await test('region edits stay local, survive comparison and drive the exported S
 	t.assert.strictEqual(await editor.locator('.paint').count(), 3);
 	await button('Cancel').click();
 	t.assert.strictEqual(await selected.getAttribute('alt'), 'Gap');
+	await button('Import SVG').click();
+	await button('fox').click();
+	await page.locator('.comparison .selected img[alt=Mixed]').waitFor();
+	t.assert.strictEqual(await page.locator('.comparison .selected .caption').innerText(), 'Cutout + Layered Gap');
+	await button('Edit regions').click();
+	await button('Region 1').waitFor();
+	t.assert.strictEqual(await editor.locator('.regionMap path').count(), 1);
+	t.assert.strictEqual(await editor.locator('.paint[aria-pressed=true]').count(), 1);
+	await gap.press('ArrowRight');
+	t.assert.strictEqual(await button('Mixed').getAttribute('aria-pressed'), 'true');
+	await button('Done').click();
+	await custom.waitFor();
 });

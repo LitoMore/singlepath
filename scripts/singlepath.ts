@@ -25,7 +25,7 @@ Profiles include generic (default), compact and simple-icons.
 Without -o, convert writes SVG to stdout and the report to stderr.
 Convert defaults to --strategy auto and reports the selected strategy and confidence.
 Analyze writes an editable JSON plan. Use --plan to apply it to the same SVG and profile.
-Mixed needs separate multicolor regions with different treatments or gap placements.
+Mixed combines cutouts and gaps in one region or uses different treatments across regions.
 Use --gap to set their shared width. Mixed chooses its own paints and placements.
 --monochrome aliases --strategy union. Repeat --color to cut out multiple paints.
 Use paint keys from inspect, including opacity levels such as currentColor@0.2.

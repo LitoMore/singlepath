@@ -41,6 +41,8 @@ The [CI workflow](.github/workflows/ci.yml) runs these checks and builds both th
 
 For geometry changes, compare the source and result at the intended icon size. The [monochrome guide](references/monochrome.md) describes what to look for in each treatment.
 
+For changes to Mixed, check both [Launch](fixtures/launch.svg) across two regions and [Ladybug](fixtures/ladybug.svg) within one region. The strategy guide uses the actual Union, Cutout and Mixed paths from **Compare**. When changing a [single-region example](references/monochrome.md#combine-treatments-with-mixed), check its entry in [the animation sequences](web/src/strategy-sequences.ts). The reveal masks use fitted 24-unit coordinates. Replay **Decision** and check that the final frame matches the Mixed preview.
+
 ## Build locally
 
 | Command | Result |

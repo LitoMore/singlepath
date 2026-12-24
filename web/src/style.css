@@ -476,7 +476,8 @@ button.panel:not(:disabled):hover {
 .panels.dark .panel:not(.original) img,
 [data-theme='dark'] .panels.dots .panel:not(.original) img,
 [data-theme='dark'] .sizes img,
-[data-theme='dark'] .examples img {
+[data-theme='dark'] .examples :is([data-example='bloom.svg'], [data-example='duotone.svg']) img,
+[data-theme='dark'] .studyExamples [aria-label='Duotone'] img {
 	filter: invert(1);
 }
 .panels.dark .muted {

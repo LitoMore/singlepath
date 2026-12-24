@@ -24,7 +24,7 @@ const hints = {
 	union: 'Merge all shapes',
 	cutout: 'Remove selected paints',
 	gap: 'Separate colors',
-	mixed: 'Choose per region',
+	mixed: 'Combine treatments',
 };
 export const placements = {
 	layered: {
@@ -219,9 +219,14 @@ export function Panels({result, strategy, bg, dark, isLarge, gap, gapMode, loadi
 	const original = bg === 'dark' || (dark && bg === 'dots')
 		? result?.original?.replace('<svg ', '<svg color="white" ')
 		: result?.original;
-	const mixedLabels = new Set(result?.regions?.map(region =>
-		region.strategy === 'gap' ? placements[region.gapMode].name + ' Gap' : labels[region.strategy],
-	));
+	const mixedLabels = new Set(result?.regions?.flatMap(region => {
+		if (!('gapMode' in region)) {
+			return [labels[region.strategy]];
+		}
+
+		const placement = placements[region.gapMode].name + ' Gap';
+		return region.strategy === 'mixed' ? [labels.cutout, placement] : [placement];
+	}));
 	return (
 		<div className={'panels ' + bg + (isLarge === true ? ' large' : '')}>
 			{(['original', 'custom', 'union', 'cutout', 'gap', 'mixed'] as const).map(key => {

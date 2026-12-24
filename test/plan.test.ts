@@ -59,6 +59,28 @@ await test('edit a gap by treatment without counting elements or regions', (t: t
 	t.assert.deepStrictEqual(plan, saved);
 });
 
+await test('a mixed region replays both settings and requires two paints after cutout', (t: test.TestContext) => {
+	const xml = readFileSync('fixtures/fox.svg', 'utf8');
+	const json = JSON.stringify(analyze(xml, profile));
+	const plan = JSON.parse(json) as Plan;
+	const [face] = plan.regions;
+	if (face.strategy !== 'mixed') {
+		throw new Error('Expected a mixed region.');
+	}
+
+	t.assert.strictEqual(convert(xml, profile, {plan}).output, convert(xml, profile).output);
+	face.gap = 1;
+	const edited = convert(xml, profile, {plan});
+	t.assert.strictEqual(edited.report.strategy, 'mixed');
+	t.assert.strictEqual(edited.output, convert(xml, profile, {strategy: 'mixed', gap: 1}).output);
+	face.color = ['#ffddbd'];
+	t.assert.notStrictEqual(convert(xml, profile, {plan}).output, edited.output);
+	for (const invalid of [[], ['unknown'], face.paints.slice(1)]) {
+		face.color = invalid;
+		t.assert.throws(() => convert(xml, profile, {plan}), Review);
+	}
+});
+
 await test('local edits can split a uniform plan and keep repeated colors independent', (t: test.TestContext) => {
 	const plan = analyze(rows, profile);
 	const top = plan.regions.find(region => region.box.y === 0)!;

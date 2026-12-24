@@ -1,4 +1,5 @@
 import {useId, type CSSProperties} from 'react';
+import type {Sequence} from './strategy-sequences.ts';
 import type {Study} from './types.ts';
 
 export const names: Record<string, string> = {
@@ -151,11 +152,73 @@ export function ScoreChart({drafts, selected, onPick}: Omit<CompareProps, 'diffe
 	);
 }
 
-export function Winner({draft}: {draft: Draft}) {
+function GapReveal({gap}: Pick<Sequence, 'gap'>) {
+	if (gap === 'wings') {
+		return (
+			<>
+				<rect className='studyArc' width='24' height='6.6' />
+				<rect className='studySeam' y='6.5' width='24' height='18' />
+			</>
+		);
+	}
+
+	if (gap === 'grips') {
+		return (
+			<>
+				<rect className='studyGripLeft' width='12' height='24' />
+				<rect className='studyGripRight' x='12' width='12' height='24' />
+			</>
+		);
+	}
+
+	return <rect className='studyGap' width='24' height='24' />;
+}
+
+function RevealMasks({features, gap, sequence}: {features: string; gap: string; sequence: Sequence}) {
 	return (
-		<div className='studyWinner'>
-			<Shape draft={draft} size={190} />
-			<strong>{names[draft.name]}</strong>
+		<defs>
+			<mask id={features} fill='black'>
+				<rect width='24' height='24' fill='white' />
+				{sequence.openings.map(([start, x, y, rx, ry], i) => (
+					<ellipse key={i} cx={x} cy={y} rx={rx} ry={ry} style={{'--start': start} as CSSProperties} />
+				))}
+			</mask>
+			<mask id={gap} fill='black'>
+				<rect width='24' height='24' fill='white' />
+				<GapReveal gap={sequence.gap} />
+			</mask>
+		</defs>
+	);
+}
+
+export function Winner({drafts, sequence}: {drafts: Draft[]; sequence: Sequence | undefined}) {
+	const [draft] = drafts;
+	const union = drafts.find(item => item.name === 'union');
+	const cutout = drafts.find(item => item.name === 'cutout');
+	const features = useId();
+	const gap = useId();
+	const hasStages = draft.name === 'mixed' && union !== undefined && cutout !== undefined;
+	const reveal = hasStages ? sequence : undefined;
+	return (
+		<div className={reveal ? 'studyWinner studySequence' : 'studyWinner'}>
+			{hasStages
+				? (
+					<svg viewBox='0 0 24 24' aria-hidden='true' fill='currentColor'>
+						{reveal && <RevealMasks sequence={reveal} features={features} gap={gap} />}
+						<path d={draft.path} />
+						<path className='studyCutout' d={cutout.path} mask={reveal ? 'url(#' + gap + ')' : undefined} />
+						<path className='studyUnion' d={union.path} mask={reveal ? 'url(#' + features + ')' : undefined} />
+					</svg>
+				)
+				: <Shape draft={draft} size={190} />}
+			{reveal && (
+				<>
+					<strong aria-hidden='true' className='studySilhouette'>Union</strong>
+					<strong aria-hidden='true' className='studyOpenings'>Cutout</strong>
+					<strong aria-hidden='true' className='studySpacing'>Layered Gap</strong>
+				</>
+			)}
+			<strong className='studyResult'>{names[draft.name]}</strong>
 			<span>{draft.score} / 100</span>
 		</div>
 	);

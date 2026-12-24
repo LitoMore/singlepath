@@ -2,6 +2,8 @@ import {useEffect, useState, type CSSProperties} from 'react';
 import {Calculator, Check, RotateCcw} from 'lucide-react';
 import type {Study} from './types.ts';
 import type {useConversion} from './use-conversion.ts';
+import {Icon} from './preview-tools.tsx';
+import {sequences, type Sequence} from './strategy-sequences.ts';
 import {defaultExample, examples} from './examples.ts';
 import {LessonControls, usePlayback} from './lesson-playback.tsx';
 import {
@@ -19,11 +21,12 @@ import './strategy-guide.css';
 
 const steps = ['Analyze', 'Boundaries', 'Compare', 'Score', 'Decision'];
 const last = steps.length - 1;
-const layouts = [defaultExample.title, 'Layers', 'Duotone', 'Orbit', 'Shield', 'Move a shape'];
+const layouts = [defaultExample.title, ...sequences.map(item => item.label), 'Layers', 'Duotone', 'Orbit', 'Shield', 'Move a shape'];
+const exampleXml = (label: string) => examples[label.toLowerCase() + '.svg'];
 const layerKeys = Object.keys(overlays) as Overlay[];
 const percent = (value: number) => (value * 100).toFixed(1) + '%';
 const description: Record<string, string> = {
-	mixed: 'Choose a treatment for each disconnected region while keeping the scale of the full icon.',
+	mixed: 'Open enclosed details and separate neighboring shapes, even within a single region.',
 	union: 'Merge all visible paint. The silhouette stays solid wherever two colors meet.',
 	cutout: 'Remove the suggested paint. An enclosed mark becomes transparent, but a paint on the outside can leave a notch.',
 	'gap-layered': 'Keep the upper edge intact and cut the full gap from the shape below it.',
@@ -100,11 +103,17 @@ function Drawing({x, move, paint}: {x: number; move: (x: number) => void; paint:
 	);
 }
 
-function explanation(study: Study) {
+function explanation(study: Study, xml: string, sequence: Sequence | undefined) {
 	const {drafts, analysis, recommendation} = study;
 	const best = drafts[0];
 	if (best.name === 'mixed') {
-		return 'Cutout turns the cyan window into a round opening. Layered Gap follows the curve of the yellow flame and trims the orange flame underneath.';
+		if (sequence) {
+			return sequence.decision;
+		}
+
+		return xml === defaultExample.xml
+			? 'Cutout turns the cyan window into a round opening. Layered Gap follows the curve of the yellow flame and trims the orange flame underneath.'
+			: recommendation.reason;
 	}
 
 	if (best.name === 'union') {
@@ -156,7 +165,7 @@ function MathNotes({study, draft}: {study: Study; draft: Draft}) {
 				Above 1%, Layered gets 10 extra points. Otherwise Centered gets them. Contrast adds up to 20.
 			</p>
 			<h3>Mixed</h3>
-			<p>When regions need different treatments, start at 75 and add up to 25 for contrast across the whole icon.</p>
+			<p>When one or more regions need a combination of treatments, start at 75 and add up to 25 for contrast across the whole icon.</p>
 			<h3>Small-size contrast</h3>
 			<p>
 				At each shared edge, measure the highest and lowest opacity in a 3 × 3 pixel window.
@@ -230,17 +239,19 @@ function PaintNotes({analysis, paint, isMove, selectPaint}: PaintProps) {
 
 type EdgeProps = {
 	analysis: Study['analysis'];
+	sequence: Sequence | undefined;
 	layers: Overlay[];
 	setLayers: (value: Overlay[]) => void;
 };
 
-function EdgeNotes({analysis, layers, setLayers}: EdgeProps) {
+function EdgeNotes({analysis, sequence, layers, setLayers}: EdgeProps) {
 	const {seams, perimeter, overlap} = analysis;
 	const hasSeams = seams > 0;
+	const hint = sequence?.boundaries ?? 'A solid fill would hide the shared edges. Toggle each layer to see what could disappear.';
 	return (
 		<>
 			<h3>{hasSeams ? 'Where do colors meet?' : 'No shared edge'}</h3>
-			<p>{hasSeams ? 'A solid fill would hide the shared edges. Toggle each layer to see what could disappear.' : 'The shapes are already separated. Union keeps the space between them.'}</p>
+			<p>{hasSeams ? hint : 'The shapes are already separated. Union keeps the space between them.'}</p>
 			{layerKeys.map(key => (
 				<button
 					className='sortStat studySwatch'
@@ -302,9 +313,9 @@ export default function StrategyGuide({requestStudy, shouldAutoPlay}: Props) {
 	const [choice, select] = useState('');
 	const [difference, showDifference] = useState(false);
 	const isMove = layout === 'Move a shape';
-	const xml = isMove ? movingSource(x) : examples[layout.toLowerCase() + '.svg'];
+	const xml = isMove ? movingSource(x) : exampleXml(layout);
 	const {loaded, error} = useStudy(requestStudy, xml, isMove);
-	const playback = usePlayback(shouldAutoPlay, last, Boolean(loaded));
+	const playback = usePlayback(shouldAutoPlay, last, loaded?.xml === xml);
 	const {root, index, go, finish} = playback;
 	const step = steps[index];
 
@@ -334,6 +345,7 @@ export default function StrategyGuide({requestStudy, shouldAutoPlay}: Props) {
 	const next = drafts.find(item => item.strategy !== best.strategy);
 	const selected = drafts.find(item => item.name === choice) ?? best;
 	const isPending = xml !== loaded.xml;
+	const sequence = sequences.find(item => exampleXml(item.label) === loaded.xml);
 
 	function diagram() {
 		switch (step) {
@@ -356,7 +368,7 @@ export default function StrategyGuide({requestStudy, shouldAutoPlay}: Props) {
 			}
 
 			default: {
-				return <Winner draft={best} />;
+				return <Winner drafts={drafts} sequence={sequence} />;
 			}
 		}
 	}
@@ -375,10 +387,12 @@ export default function StrategyGuide({requestStudy, shouldAutoPlay}: Props) {
 			}}
 		>
 			<div className='sortTools'>
-				<div className='modes' role='group' aria-label='Example'>
+				<div className='modes studyExamples' role='group' aria-label='Example'>
 					{layouts.map(label => (
 						<button
 							key={label}
+							title={label}
+							aria-label={label}
 							aria-pressed={layout === label}
 							onClick={() => {
 								setLayout(label);
@@ -388,7 +402,8 @@ export default function StrategyGuide({requestStudy, shouldAutoPlay}: Props) {
 								visit(label === 'Move a shape' ? 0 : index);
 							}}
 						>
-							{label}
+							{label !== 'Move a shape' && <Icon svg={exampleXml(label)} width={24} />}
+							<span>{label}</span>
 						</button>
 					))}
 				</div>
@@ -437,6 +452,7 @@ export default function StrategyGuide({requestStudy, shouldAutoPlay}: Props) {
 									{step === 'Boundaries' && (
 										<EdgeNotes
 											analysis={analysis}
+											sequence={sequence}
 											layers={layers}
 											setLayers={value => {
 												finish();
@@ -465,7 +481,7 @@ export default function StrategyGuide({requestStudy, shouldAutoPlay}: Props) {
 									{step === 'Decision' && (
 										<>
 											<h3>Why {names[best.name]}?</h3>
-											<p>{explanation(study)}</p>
+											<p>{explanation(study, loaded.xml, sequence)}</p>
 											<div className='sortFormula'>
 												<strong className='studyConfidence'>{recommendation.confidence} confidence</strong>
 												{next && <span>{margin} points ahead of {names[next.name]}</span>}

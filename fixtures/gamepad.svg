@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <title>Gamepad</title>
+  <path fill="#373395" d="M9 37Q13 21 27 21H73Q87 21 91 37L98 68C101 84 86 88 78 78L63 61H37L22 78C14 88 -1 84 2 68Z"/>
+  <path fill="#7874ff" d="M9 37Q13 21 27 21H73Q87 21 91 37L92 42C95 56 82 66 69 62Q50 56 31 62C18 66 5 56 8 42Z"/>
+  <path fill="#f5f4ff" d="M23 32Q23 30 25 30H29Q31 30 31 32V38H37Q39 38 39 40V44Q39 46 37 46H31V52Q31 54 29 54H25Q23 54 23 52V46H17Q15 46 15 44V40Q15 38 17 38H23Z"/>
+  <circle fill="#ffc557" cx="68" cy="47" r="5.8"/>
+  <circle fill="#ff9e9b" cx="79" cy="37" r="5.8"/>
+  <rect fill="#f5f4ff" x="45" y="46" width="10" height="4" rx="2"/>
+</svg>

@@ -1,6 +1,6 @@
 ---
 name: singlepath
-description: Convert existing SVG icons to one monochrome path, normalize bounds or audit an icon library against a profile. Use for stroke outlining, duotone and multicolor icons, combining gaps and cutouts across regions, Simple Icons preparation, SVGO optimization or splitting and ordering areas for recoloring.
+description: Convert existing SVG icons to one monochrome path, normalize bounds or audit an icon library against a profile. Use for stroke outlining, duotone and multicolor icons, combining cutouts and gaps within one region or across regions, Simple Icons preparation, SVGO optimization or splitting and ordering areas for recoloring.
 license: MIT
 metadata:
   author: LitoMore
@@ -34,9 +34,11 @@ Report the selected `strategy` and any Cutout `color` or Gap `gapMode` and `gap`
 
 ### Mixed treatments
 
-Keep the whole icon together. Mixed can combine treatments when at least two disconnected multicolor regions need different strategies or gap placements. It chooses one treatment per connected region. If the user needs different edits within one connected region, explain that limitation.
+Keep the whole icon together. Mixed can open enclosed details and separate neighboring shapes in one connected region. It can also choose different treatments or gap placements across disconnected regions. A region with `strategy: "mixed"` uses both `color` for cutouts and `gapMode` for the remaining paints.
 
-Read `regions` in the conversion report. Summarize the shared `gap` width and describe the visible result for each part. Check repeated colors locally. For example, [Launch](references/cli.md#combine-treatments-across-regions) uses Cutout for the rocket’s window and Layered Gap between the flames. Verify that the window is transparent and the two flames stay distinct at the target size.
+Read `regions` in the conversion report. Report the shared `gap` when present. If an edited plan uses different widths, read each width from its region. Check the result at the target size. In [Launch](references/cli.md#combine-treatments-across-regions), look for an open rocket window and two distinct flames. In [Ladybug](references/cli.md#combine-treatments-in-one-region), look for six openings and a wing seam. See the [other single-region examples](references/monochrome.md#combine-treatments-with-mixed) for more checks.
+
+Check repeated paints within each region. A cutout affects every visible occurrence of the selected paint there. If an interior detail shares a paint with the outline, inspect both before recommending a cut. A plan can select the same paint differently in separate regions.
 
 For local overrides, [edit a conversion plan](references/cli.md#edit-a-conversion-plan). Run `node scripts/singlepath.ts analyze source.svg -o plan.json` with the target profile. Locate regions by their source bounds and paints. Edit only the requested treatments, then run `node scripts/singlepath.ts convert source.svg --plan plan.json -o icon.svg --preview review.png` with the same profile. Report each changed region’s settings. Regenerate the plan if the source or profile changes.
 

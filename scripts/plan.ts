@@ -30,7 +30,7 @@ export function createPlan(xml: string, profile: Profile, layout: Region[], repo
 		const base = {id, box, paints};
 		const local = report.regions?.[id];
 		if (local) {
-			return local.strategy === 'gap' ? {id, ...local, gap: gap!} : {id, ...local};
+			return 'gapMode' in local ? {id, ...local, gap: gap!} : {id, ...local};
 		}
 
 		if (strategy === 'gap' && paints.length > 1) {
@@ -54,16 +54,23 @@ function checkRegion(region: PlanRegion, profile: Profile): PlanRegion {
 		return {...base, strategy};
 	}
 
-	if (strategy === 'cutout') {
-		const {color} = region;
-		if (!Array.isArray(color) || color.length === 0 || color.some(key => !paints.includes(key)) || new Set(color).size >= paints.length) {
-			throw new Review('Cutout needs visible paints and must leave a paint in region ' + region.id + '.');
+	let color: string[] = [];
+	if (strategy === 'cutout' || strategy === 'mixed') {
+		if (!Array.isArray(region.color) || region.color.length === 0 || region.color.some(key => !paints.includes(key))) {
+			throw new Review('Choose visible paints to cut out in region ' + id + '.');
 		}
 
-		return {...base, strategy, color: [...new Set(color)]};
+		color = [...new Set(region.color)];
+		if (color.length >= paints.length) {
+			throw new Review('Cutout must leave a paint in region ' + id + '.');
+		}
+
+		if (strategy === 'cutout') {
+			return {...base, strategy, color};
+		}
 	}
 
-	if (strategy !== 'gap' || paints.length < 2 || !['centered', 'layered'].includes(region.gapMode)) {
+	if ((strategy !== 'gap' && strategy !== 'mixed') || paints.length - color.length < 2 || !['centered', 'layered'].includes(region.gapMode)) {
 		throw new Review('Invalid treatment or gap placement in region ' + region.id + '.');
 	}
 
@@ -71,9 +78,8 @@ function checkRegion(region: PlanRegion, profile: Profile): PlanRegion {
 		throw new Review('Choose a positive gap smaller than the drawing area in region ' + region.id + '.');
 	}
 
-	return {
-		...base, strategy, gap: region.gap, gapMode: region.gapMode,
-	};
+	const settings = {...base, gap: region.gap, gapMode: region.gapMode};
+	return strategy === 'mixed' ? {...settings, strategy, color} : {...settings, strategy};
 }
 
 // Retain the original whole-icon paths (including the canonical SVG fast path)
@@ -98,7 +104,7 @@ function decisionFor(regions: PlanRegion[], original: Plan['strategy']): Decisio
 		}
 	}
 
-	const widths = new Set(regions.flatMap(region => region.strategy === 'gap' ? [region.gap] : []));
+	const widths = new Set(regions.flatMap(region => 'gapMode' in region ? [region.gap] : []));
 	return {strategy: 'mixed', ...(widths.size === 1 && {gap: [...widths][0]})};
 }
 

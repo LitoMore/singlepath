@@ -1236,6 +1236,7 @@ function App() {
 											{Object.entries(examples).map(([name, xml]) => (
 												<button
 													key={name}
+													data-example={name}
 													onClick={() => {
 														load(xml, name);
 													}}
@@ -1345,8 +1346,8 @@ function App() {
 							<p>
 								The Singlepath skill lets your AI agent convert SVGs, compare
 								monochrome versions and flag details that disappear at small sizes.
-								Mixed can use gaps and cutouts in different regions of one icon.
-								It can also split disconnected areas for recoloring.
+								Use Mixed to combine cutouts and gaps within one region or across regions.
+								The skill can also split disconnected areas for recoloring.
 							</p>
 							<SkillSnippet
 								label='Install in your project'
@@ -1388,12 +1389,17 @@ function App() {
 							<h3>Choose a treatment</h3>
 							<p>
 								Auto-select strategy compares available previews at 16 and 24 px. Choose a preview to switch to manual selection.
-								In the Launch example, Mixed cuts out the rocket’s window and separates the two flames.
-								Adjust Gap width to change the space between the flames.
+								Open <strong>How strategy selection works</strong> and choose <strong>Decision</strong> to watch the steps.
 							</p>
 							<p>
 								Use <strong>Edit regions</strong> to select part of the original and change its treatment.
 								Auto restores one recommendation. Done saves a Custom preview for comparison and export.
+							</p>
+							<p>
+								<strong>Mixed</strong> combines treatments within one region or across regions.
+								In Ladybug it opens six spots and separates the wings. In Launch it cuts out the rocket’s window
+								and separates the two flames. In <strong>Edit regions</strong>, choose Mixed for a region with
+								three or more paints. Select the paints to cut out and leave at least two for Gap.
 							</p>
 							<p>
 								<strong>Union</strong> merges all filled regions. Color

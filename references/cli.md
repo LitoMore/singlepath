@@ -48,6 +48,7 @@ Keep `source`, the recommended top-level `strategy` and each region’s `id`, `b
 | `union` | Keep all visible paints solid. |
 | `cutout` | Set `color` to a nonempty array of exact keys from that region’s `paints`. Leave at least one paint. |
 | `gap` | Set a positive `gap` in output units and choose `centered` or `layered` for `gapMode`. |
+| `mixed` | Set `color` as for Cutout, leaving at least two paints. Set `gap` and `gapMode` for the remaining shapes. |
 
 Use the same SVG text and profile. If either changes, run `analyze` again. You can override the title with `--title`. Omit `--strategy`, `--monochrome`, `--color`, `--gap` and `--gap-mode` when using `--plan`. Read the applied settings from `report.regions` in the API or `regions` in the CLI report. An edited plan can use different widths in different regions.
 
@@ -62,7 +63,19 @@ node scripts/singlepath.ts validate launch-cover.svg
 
 Mixed chooses Cutout for the window and Layered Gap for the flames. Read `regions` in the JSON report to see each region's source bounds, paints and treatment. The gap width applies to all gaps. Mixed picks its own paints and gap placements, so omit `--color` and `--gap-mode`.
 
-Mixed requires at least two disconnected multicolor regions with different treatments or gap placements. If the icon does not qualify, explicit Mixed requests exit 2 for review. Auto and `candidates` omit that option. When available, `candidates` writes `mixed.svg` and `mixed.png` alongside the other drafts.
+## Combine treatments in one region
+
+Ladybug uses one connected silhouette. Compare the automatic result with the editable plan.
+
+```sh
+node scripts/singlepath.ts convert fixtures/ladybug.svg -o ladybug.svg --preview ladybug.png
+node scripts/singlepath.ts validate ladybug.svg
+node scripts/singlepath.ts analyze fixtures/ladybug.svg -o ladybug-plan.json
+```
+
+In the conversion report, `regions[0]` has `strategy` set to `mixed`, `color` set to `["#1c203c"]` and `gapMode` set to `layered`. The top-level `gap` is 0.5. In the plan, edit `regions[0].gap` to adjust the head and wing seams while keeping all six spots open. See the [plan replay commands](#edit-a-conversion-plan) and [other single-region examples](monochrome.md#combine-treatments-with-mixed).
+
+Mixed is available when one region needs both cutouts and gaps, or when separate multicolor regions need different treatments or gap placements. If the icon does not qualify, explicit Mixed requests exit 2 for review. Auto and `candidates` omit that option. When available, `candidates` writes `mixed.svg` and `mixed.png` alongside the other drafts.
 
 ## Compare multicolor drafts
 

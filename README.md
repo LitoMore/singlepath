@@ -19,13 +19,15 @@ Adjust **Gap width** with Mixed selected to change the space between the flames.
 
 Open [How strategy selection works](https://litomore.github.io/singlepath/#how-strategy-selection-works) next to **Auto-select strategy**. Try **Move a shape** and drag the circle into the square. Compare the previews, select a score to see its breakdown and open **Show math** for the formulas.
 
+Select **Ladybug → Decision** to see Mixed work inside one connected region. Cutout opens six spots, then Layered Gap separates the head and wings. Stay on **Decision** and switch to **Mushroom**, **Gamepad**, **Camera** or **Fox** to replay the steps with a different icon. All five [single-region examples](references/monochrome.md#combine-treatments-with-mixed) are available under **Import SVG**.
+
 Try **Import SVG → duotone** to see a camera with a 20% fill. Singlepath outlines its strokes automatically. **Original** preserves transparency. **Union** turns all visible paints solid. Use **Cutout** to remove the faint fill and keep the lens and outline. The CLI accepts the paint keys from `inspect`, for example `--strategy cutout --color 'currentColor@0.2'`.
 
 Check the edges at 16 px. Copy the SVG or path data to your clipboard, or download the file. See [Choosing a monochrome treatment](references/monochrome.md) for help with gradients, cutouts and gap placement.
 
 ### Edit individual regions
 
-On a multicolor icon, choose **Edit regions** beside **Auto-select strategy**. Select a part of the original artwork or use the region list. For example, select the flames in Launch and change **Gap width** to 0.8. The window keeps its Cutout treatment. Check the live result at 16, 24 and 32 px.
+On a multicolor icon, choose **Edit regions** beside **Auto-select strategy**. Select a part of the original artwork or use the region list. For example, select the flames in Launch and change **Gap width** to 0.8. The window keeps its Cutout treatment. In a region with three or more paints, choose **Mixed** to edit both the cutout paints and the gap settings. Leave at least two paints for Gap. Check the live result at 16, 24 and 32 px.
 
 **Auto** restores the selected region. **Reset all** restores all recommendations in the draft. **Cancel** discards the draft. **Done** saves your edits as a **Custom** preview next to the original. Select it to copy or download the edited path. You can compare other strategies and return to Custom. **Mixed** stays at the far right when available.
 
@@ -56,7 +58,7 @@ npx singlepath validate icon.svg
 
 `convert` defaults to `--strategy auto`. It selects a treatment and writes the result without asking for confirmation. The JSON report lists the chosen treatment in `strategy` and the scores, confidence and reason in `auto`. To override the choice, specify `--strategy mixed`, `--strategy union`, `--strategy cutout --color COLOR` or `--strategy gap`.
 
-The [CLI guide](references/cli.md#edit-a-conversion-plan) shows how to save an editable plan, reproduce the Launch cover, compare drafts and read the difference report.
+The [CLI guide](references/cli.md#edit-a-conversion-plan) shows how to save an editable plan, reproduce the Launch cover, [apply Mixed within one region](references/cli.md#combine-treatments-in-one-region) and compare drafts.
 
 ## Use the browser API
 
@@ -86,7 +88,7 @@ function widenGaps(svg) {
   const profile = loadProfile();
   const plan = analyze(svg, profile);
   for (const region of plan.regions) {
-    if (region.strategy === 'gap') {
+    if ('gap' in region) {
       region.gap = 0.8;
     }
   }

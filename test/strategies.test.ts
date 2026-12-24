@@ -578,6 +578,73 @@ await test('Mixed separates the flames and cuts out the rocket window at icon si
 	}
 });
 
+await test('the Mixed lessons open the same details as their Cutout stage', (t: test.TestContext) => {
+	for (const name of ['ladybug', 'mushroom', 'gamepad', 'camera', 'fox']) {
+		const xml = readFileSync('fixtures/' + name + '.svg', 'utf8');
+		const {report, output} = convert(xml, p);
+		validate(output, p);
+		t.assert.strictEqual(report.auto?.strategy, 'mixed', name);
+		t.assert.strictEqual(report.regions?.length, 1, name);
+		const {color} = convert(xml, p, {strategy: 'cutout', suggestCutout: true}).report;
+		const region = report.regions?.[0];
+		if (region?.strategy !== 'mixed') {
+			throw new Error('Expected one mixed region in ' + name);
+		}
+
+		t.assert.strictEqual(region.gapMode, 'layered', name);
+		t.assert.deepStrictEqual(new Set(region.color), new Set([color].flat()), name);
+	}
+});
+
+await test('Mixed opens eyes and whiskers inside one face and keeps highlights isolated from gaps', (t: test.TestContext) => {
+	const xml = readFileSync('fixtures/fox.svg', 'utf8');
+	const {output, report} = convert(xml, p);
+	t.assert.strictEqual(report.auto?.strategy, 'mixed');
+	t.assert.strictEqual(report.regions?.length, 1);
+	t.assert.partialDeepStrictEqual(report.regions?.[0], {
+		strategy: 'mixed', color: ['#381424'], gapMode: 'layered',
+	});
+	t.assert.strictEqual(output, convert(xml, p, {strategy: 'mixed'}).output);
+	const wide = convert(xml, p, {strategy: 'mixed', gap: 3}).output;
+	for (const result of [output, wide]) {
+		validate(result, p);
+		// Each solid highlight has transparent space above and below it.
+		for (const x of [8.3, 16.8]) {
+			t.assert.strictEqual(alpha(result, x, 14), 0);
+			t.assert.strictEqual(alpha(result, x, 14.9), 255);
+			t.assert.strictEqual(alpha(result, x, 16), 0);
+			t.assert.strictEqual(alpha(result, x, 18.6), 255);
+		}
+
+		for (const x of [5.5, 18.5]) {
+			t.assert.strictEqual(alpha(result, x, 7), 0);
+			t.assert.strictEqual(alpha(result, x, 18.7), 0);
+			t.assert.strictEqual(alpha(result, x, 19.3), 255);
+			t.assert.strictEqual(alpha(result, x, 19.8), 0);
+		}
+
+		t.assert.strictEqual(alpha(result, 12, 18), 0);
+		t.assert.strictEqual(alpha(result, 12, 20), 255);
+		t.assert.strictEqual(alpha(result, 12, 20.8), 0);
+	}
+
+	t.assert.strictEqual(alpha(output, 12, 15), 255);
+	t.assert.strictEqual(alpha(wide, 12, 15), 0);
+});
+
+await test('Mixed ignores cutout overlap for placement and protects adjacent interior paints', (t: test.TestContext) => {
+	const peers = '<path fill="blue" d="M0 0H12V24H0Z"/><path fill="red" d="M12 0H24V24H12Z"/>';
+	const mark = '<rect x="2" y="4" width="5" height="8" fill="white"/>';
+	const {report, output} = convert(svg(peers + mark), p, {strategy: 'mixed', gap: 2});
+	t.assert.partialDeepStrictEqual(report.regions?.[0], {strategy: 'mixed', color: ['#ffffff'], gapMode: 'centered'});
+	for (const x of [4, 11.5, 12.5]) {
+		t.assert.strictEqual(alpha(output, x, 8), 0);
+	}
+
+	const touching = '<rect x="7" y="4" width="3" height="8" fill="green"/>';
+	t.assert.throws(() => convert(svg(peers + mark + touching), p, {strategy: 'mixed'}), Review);
+});
+
 await test('a shared compound path can be cut out in one region and separated in another', (t: test.TestContext) => {
 	const xml = svg('<path fill="blue" d="M0 6H5V18H0ZM12 6H24V18H12Z"/>'
 		+ '<path fill="red" d="M5 6H10V18H5ZM16 10H20V14H16Z"/>'

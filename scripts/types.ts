@@ -78,11 +78,13 @@ export type RegionDecision = Region & {id?: number} & (
 	| {strategy: 'union'}
 	| {strategy: 'cutout'; color: string[]}
 	| {strategy: 'gap'; gapMode: GapMode; gap?: number}
+	| {strategy: 'mixed'; color: string[]; gapMode: GapMode; gap?: number}
 );
 export type PlanRegion = Region & {readonly id: number} & (
 	| {strategy: 'union'}
 	| {strategy: 'cutout'; color: string[]}
 	| {strategy: 'gap'; gapMode: GapMode; gap: number}
+	| {strategy: 'mixed'; color: string[]; gapMode: GapMode; gap: number}
 );
 export type Plan = {
 	/**

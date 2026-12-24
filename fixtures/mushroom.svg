@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <title>Mushroom</title>
+  <path fill="#ffc256" d="M27 40H73L77 73C79 91 68 96 50 96S21 91 23 73Z"/>
+  <path fill="#fe5436" d="M4 44C4 24 24 4 50 4S96 24 96 44C96 61 78 57 50 57S4 61 4 44Z"/>
+  <circle fill="#fff5d9" cx="50" cy="24" r="11"/>
+  <circle fill="#fff5d9" cx="21" cy="39" r="7.5"/>
+  <circle fill="#fff5d9" cx="79" cy="39" r="7.5"/>
+  <rect fill="#1c203c" x="32" y="68" width="6" height="11" rx="3"/>
+  <rect fill="#1c203c" x="62" y="68" width="6" height="11" rx="3"/>
+  <path fill="#1c203c" d="M43 78C42 75 45 74 47 76Q50 80 53 76C55 74 58 75 57 78C54 85 46 85 43 78Z"/>
+</svg>

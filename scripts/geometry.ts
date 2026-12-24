@@ -302,31 +302,43 @@ function components(union: ReturnType<typeof areas>, layers: Layer[]) {
 	const groups = union.map(({d}) => ({
 		d, box: bounds(d), mask: new Path2D(d), layers: [] as Layer[],
 	}));
-	for (const layer of layers) {
+	function assignLayer(layer: Layer) {
 		const path = layer.shape.toSVGString();
 		if (!path) {
-			continue;
+			return;
 		}
 
 		const [left, top, right, bottom] = svgPathBbox(path);
 		if (left === right || top === bottom) {
-			continue;
+			return;
 		}
 
 		const matches = groups.filter(({box: b}) =>
 			b.x < right && left < b.x + b.w && b.y < bottom && top < b.y + b.h,
 		);
-		if (matches.length === 1) {
-			matches[0].layers.push(layer);
-			continue;
-		}
-
-		for (const group of matches) {
-			const shape = combine(layer.shape, group.mask, PathOp.Intersect);
-			if (shape.toSVGString()) {
-				group.layers.push({shape, color: layer.color});
+		// Areas are largest first. Check the smaller islands before the
+		// enclosing component. If none match, keep the original curves
+		// instead of intersecting them with a rounded copy of themselves.
+		let hasMatch = false;
+		for (let i = matches.length - 1; i >= 0; i--) {
+			const group = matches[i];
+			if (!hasMatch && i === 0) {
+				group.layers.push(layer);
+				return;
 			}
+
+			const shape = combine(layer.shape, group.mask, PathOp.Intersect);
+			if (!shape.toSVGString()) {
+				continue;
+			}
+
+			group.layers.push({shape, color: layer.color});
+			hasMatch = true;
 		}
+	}
+
+	for (const layer of layers) {
+		assignLayer(layer);
 	}
 
 	return groups;
@@ -354,32 +366,55 @@ function localDecision(source: Source, group: ReturnType<typeof components>[numb
 		return {...region, strategy: 'union'};
 	}
 
-	const map = paintMap(visible, group.box, colors);
+	// Paint the clipped layers in source order. Rasterizing the subtracted
+	// pieces separately can leave transparent seams along shared curves.
+	const stack = group.layers.filter(layer => colors.has(layer.color)).map(({shape, color}) => ({
+		shape: new Path2D(shape).simplify(), color,
+	}));
+	const map = paintMap(stack, group.box, colors);
 	const {seams, outline, pairs} = boundaries(source, map);
 	if (seams.length === 0) {
 		return {...region, strategy: 'union'};
 	}
 
-	// Only open an enclosed paint when doing so preserves every distinct
-	// boundary. Unlike a global cutout, the same paint can survive elsewhere.
-	const removed = new Set<string>();
-	for (const {a, b, visible: distinct} of pairs.values()) {
-		if (!distinct) {
+	// Collect all enclosed details before deciding which edges need space.
+	const edges = [];
+	const removed = new Set<number>();
+	for (const pair of pairs.values()) {
+		if (!pair.visible) {
 			continue;
 		}
 
+		edges.push(pair);
+		const {a, b} = pair;
 		const isInsideA = outline[a] === 0;
 		const isInsideB = outline[b] === 0;
-		if (isInsideA === isInsideB) {
-			const masks = Array.from(byColor(group.layers).values(), shape => shape.toSVGString());
-			const gapMode = overlapMap({...map, masks}) > overlapThreshold ? 'layered' : 'centered';
-			return {...region, strategy: 'gap', gapMode};
+		if (isInsideA !== isInsideB) {
+			removed.add(isInsideA ? a : b);
 		}
-
-		removed.add(map.paints[(isInsideA ? a : b) - 1]);
 	}
 
-	return {...region, strategy: 'cutout', color: [...removed]};
+	// Keep adjacent interior shapes distinct. Ignore tiny contacts (less
+	// than one pixel at 24 px), such as the join between a nose and mouth.
+	const conflicts = edges.filter(({a, b, length}) => removed.has(a) && removed.has(b) && length * 24 >= map.size - 4);
+	for (const {a, b} of conflicts) {
+		removed.delete(a);
+		removed.delete(b);
+	}
+
+	const color = map.paints.filter((_, i) => removed.has(i + 1));
+	if (edges.every(({a, b}) => removed.has(a) || removed.has(b))) {
+		return {...region, strategy: 'cutout', color};
+	}
+
+	const retained = group.layers.filter(layer => !color.includes(layer.color));
+	const masks = Array.from(byColor(retained).values(), shape => shape.toSVGString());
+	const gapMode = overlapMap({...map, masks}) > overlapThreshold ? 'layered' : 'centered';
+	return color.length > 0
+		? {
+			...region, strategy: 'mixed', color, gapMode,
+		}
+		: {...region, strategy: 'gap', gapMode};
 }
 
 function cutout(visible: Layer[], removed: Set<string>) {
@@ -389,10 +424,6 @@ function cutout(visible: Layer[], removed: Set<string>) {
 }
 
 function mixed(source: Source, groups: ReturnType<typeof components>, fit: number, {regions: edits, gap = 0.5}: Decision) {
-	if (!edits && groups.length < 2) {
-		throw new MixedUnavailable('Mixed needs separate regions with different treatments.');
-	}
-
 	if (edits && groups.length !== edits.length) {
 		throw new Review('The plan no longer matches the connected regions.');
 	}
@@ -416,8 +447,8 @@ function mixed(source: Source, groups: ReturnType<typeof components>, fit: numbe
 	// redundant candidate when every multicolor region has the same plan.
 	const choices = new Set(plans.filter(({decision}) => decision.paints.length > 1)
 		.map(({decision}) => decision.strategy === 'gap' ? decision.gapMode : decision.strategy));
-	if (!edits && choices.size < 2) {
-		throw new MixedUnavailable('Mixed needs separate multicolor regions with different treatments.');
+	if (!edits && choices.size < 2 && !choices.has('mixed')) {
+		throw new MixedUnavailable('Mixed needs different treatments or gap placements.');
 	}
 
 	const shape = plans.map(({group, visible, decision}) => {
@@ -425,9 +456,22 @@ function mixed(source: Source, groups: ReturnType<typeof components>, fit: numbe
 			return cutout(visible, new Set(decision.color));
 		}
 
-		return decision.strategy === 'gap'
-			? separate(visible, decision.gap ?? gap, fit, decision.gapMode)
-			: group.d;
+		if (decision.strategy === 'union') {
+			return group.d;
+		}
+
+		const width = decision.gap ?? gap;
+		if (decision.strategy === 'gap') {
+			return separate(visible, width, fit, decision.gapMode);
+		}
+
+		// A cut can isolate a highlight. Keep gaps on the remaining shared
+		// boundaries so that a wider gap cannot reach across the opening.
+		const kept = visible.filter(layer => !decision.color.includes(layer.color));
+		const parts = connectedAreas(merge(kept.map(layer => layer.shape)));
+		return components(parts, kept).map(({d, layers}) =>
+			new Set(layers.map(layer => layer.color)).size < 2 ? d : separate(layers, width, fit, decision.gapMode),
+		).join('');
 	}).join('');
 	return {shape, decisions: plans.map(plan => plan.decision)};
 }

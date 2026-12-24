@@ -49,8 +49,8 @@ export function rankTreatments<T extends Candidate>(source: Source, profile: Pro
 
 		const small = (contrast(output, profile, edges, 16) + contrast(output, profile, edges, 24)) / 2;
 		if (strategy === 'mixed') {
-			// Every local cutout preserves the outline and separates each distinct
-			// pair. Gap placement is chosen from the overlap of that region alone.
+			// Local cutouts protect the outline. Gap placement uses the
+			// overlap of the paints that remain in each region.
 			return {'Local treatments': 75, 'Small-size contrast': 25 * small};
 		}
 
@@ -86,7 +86,9 @@ export function rankTreatments<T extends Candidate>(source: Source, profile: Pro
 	const margin = best.score - (next?.score ?? 0);
 	const confidence = best.score < 75 || margin < 5 ? 'low' : (margin < 15 ? 'medium' : 'high');
 	const reasons = {
-		mixed: 'Independent regions need different treatments to preserve their edges.',
+		mixed: best.candidate.report.regions?.some(region => region.strategy === 'mixed') === true
+			? 'Open enclosed details and separate the remaining shapes with gaps.'
+			: 'Independent regions need different treatments to preserve their edges.',
 		union: seams.length > 0 ? 'Other treatments could not preserve the color boundaries.' : 'No distinct colors share a visible boundary.',
 		cutout: 'Removing the suggested paint preserves the interior detail.',
 		gap: gapMode === 'layered' ? 'Keep the upper layers intact.' : 'Share the gap between adjacent shapes.',

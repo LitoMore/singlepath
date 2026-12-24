@@ -38,8 +38,8 @@ type Props = {
 	done: (plan?: CustomPlan) => void;
 };
 
-const summary = (region: PlanRegion) => region.strategy === 'gap'
-	? placements[region.gapMode].name + ' Gap · ' + region.gap.toFixed(1)
+const summary = (region: PlanRegion) => 'gapMode' in region
+	? (region.strategy === 'mixed' ? 'Mixed' : placements[region.gapMode].name + ' Gap') + ' · ' + region.gap.toFixed(1)
 	: labels[region.strategy];
 
 type ControlsProps = {
@@ -54,6 +54,10 @@ type ControlsProps = {
 function Controls({current, recommended, manual, swatches, update, width}: ControlsProps) {
 	const {id, paints, box} = current;
 	const base = {id, paints, box};
+	const modes: Array<'auto' | PlanRegion['strategy']> = paints.length >= 3
+		? ['auto', 'union', 'cutout', 'gap', 'mixed']
+		: ['auto', 'union', 'cutout', 'gap'];
+
 	function choose(strategy: 'auto' | PlanRegion['strategy']) {
 		if (strategy === 'auto') {
 			update();
@@ -65,12 +69,21 @@ function Controls({current, recommended, manual, swatches, update, width}: Contr
 			update(existing);
 		} else if (strategy === 'union') {
 			update({...base, strategy});
-		} else if (strategy === 'cutout') {
-			update({...base, strategy, color: [paints[0]]});
 		} else {
-			update({
-				...base, strategy, gapMode: 'layered', gap: width,
-			});
+			const color = 'color' in current ? current.color : [paints[0]];
+			const gap = 'gap' in current ? current.gap : width;
+			const gapMode = 'gapMode' in current ? current.gapMode : 'layered';
+			if (strategy === 'cutout') {
+				update({...base, strategy, color});
+			} else if (strategy === 'mixed') {
+				update({
+					...base, strategy, gap, gapMode, color: color.slice(0, paints.length - 2),
+				});
+			} else {
+				update({
+					...base, strategy, gap, gapMode,
+				});
+			}
 		}
 	}
 
@@ -81,7 +94,7 @@ function Controls({current, recommended, manual, swatches, update, width}: Contr
 				<span className='regionHint'>Auto · {summary(recommended)}</span>
 			</div>
 			<div className='modes' role='group' aria-label='Region strategy'>
-				{(['auto', 'union', 'cutout', 'gap'] as const).map(key => (
+				{modes.map(key => (
 					<button
 						key={key}
 						aria-pressed={key === (manual ? current.strategy : 'auto')}
@@ -97,7 +110,7 @@ function Controls({current, recommended, manual, swatches, update, width}: Contr
 			{current.strategy === 'union' && (
 				<p>{paints.length < 2 ? 'This region has one visible paint. Cutout and Gap need at least two.' : 'Keep all visible paints in this region solid.'}</p>
 			)}
-			{current.strategy === 'cutout' && (
+			{'color' in current && (
 				<div className='field'>
 					Cutout paint
 					<div className='colors' role='group' aria-label='Region cutout paints'>
@@ -115,7 +128,8 @@ function Controls({current, recommended, manual, swatches, update, width}: Contr
 										const color = isSelected
 											? current.color.filter(paint => paint !== key)
 											: [...current.color, key];
-										update({...current, color: color.length === paints.length ? [key] : color});
+										const max = paints.length - (current.strategy === 'mixed' ? 2 : 1);
+										update({...current, color: color.length > max ? [key] : color});
 									}}
 									disabled={isSelected && current.color.length === 1}
 								>
@@ -127,7 +141,7 @@ function Controls({current, recommended, manual, swatches, update, width}: Contr
 					</div>
 				</div>
 			)}
-			{current.strategy === 'gap' && (
+			{'gapMode' in current && (
 				<>
 					<div className='modeRow'>
 						Gap mode

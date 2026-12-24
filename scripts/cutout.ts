@@ -125,7 +125,7 @@ function includeSimilar(
 // Use a unique solid ID for each paint so repeated colors and gradients work
 // identically, regardless of the brightness or direction of a gradient.
 export function paintMap(
-	visible: Layer[],
+	layers: Layer[],
 	box: {w: number; h: number; cx: number; cy: number},
 	visibleColors: Set<string>,
 ) {
@@ -135,10 +135,10 @@ export function paintMap(
 	const scale = (size - 4) / Math.max(box.w, box.h);
 	const tx = (size / 2) - (box.cx * scale);
 	const ty = (size / 2) - (box.cy * scale);
-	const paths = visible
+	const paths = layers
 		.map(({shape, color}) => {
 			const fill = ids.get(color)!.toString(16).padStart(6, '0');
-			// Each region is the non-overlapping result of a path difference.
+			// Both simplified source layers and visible differences use even-odd fill.
 			return `<path fill="#${fill}" d="${shape.toSVGString()}"/>`;
 		})
 		.join('');

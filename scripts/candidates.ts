@@ -89,7 +89,7 @@ export function candidates(
 		const {strategy} = report;
 		let detail = 'All paints';
 		if (report.regions) {
-			detail = report.regions.length + ' regions';
+			detail = report.regions.length === 1 ? 'Cutout + Gap' : report.regions.length + ' regions';
 		} else if (strategy === 'cutout') {
 			detail = Array.isArray(report.color) ? 'Remove ' + report.color.length + ' paints' : 'Remove ' + report.color;
 		} else if (strategy === 'gap') {
